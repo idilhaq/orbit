@@ -7,9 +7,11 @@ import RescueModal from './components/RescueModal';
 import CreateResolutionModal from './components/CreateResolutionModal';
 import HorizonView from './components/HorizonView';
 import VaultView from './components/VaultView';
+import ShareModal from './components/ShareModal';
 import {
   STORAGE_KEY,
   LEGACY_STORAGE_KEY,
+  LEGACY_COLOR_MAP,
   advanceSimulationDays,
   applyThrustBurn,
   clamp,
@@ -17,6 +19,7 @@ import {
   isShielded,
 } from './engine/orbitEngine';
 import { createDemoState, createFreshState } from './data/presets';
+import { DEFAULT_THEME_STYLE, getThemeMeta } from './data/themes';
 import {
   playBurnSound,
   playCapsuleSound,
@@ -33,7 +36,18 @@ function loadInitialState() {
     if (saved) {
       const parsed = JSON.parse(saved);
       if (parsed && Array.isArray(parsed.resolutions)) {
-        return parsed;
+        // Gently harmonize legacy neon palette hexes into the mineral pigment palette
+        const mapColor = (c) => LEGACY_COLOR_MAP[c] || c;
+        return {
+          ...parsed,
+          resolutions: parsed.resolutions.map((r) => ({ ...r, color: mapColor(r.color) })),
+          retired: Array.isArray(parsed.retired)
+            ? parsed.retired.map((r) => ({ ...r, color: mapColor(r.color) }))
+            : [],
+          logs: Array.isArray(parsed.logs)
+            ? parsed.logs.map((l) => ({ ...l, color: mapColor(l.color) }))
+            : [],
+        };
       }
     }
   } catch {
@@ -54,6 +68,7 @@ export default function App() {
 
   const [rescueTargetId, setRescueTargetId] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [shareConfig, setShareConfig] = useState(null);
   const [burstEvent, setBurstEvent] = useState(null);
   const [toast, setToast] = useState(null);
   const [ambientPlaying, setAmbientPlaying] = useState(false);
@@ -63,15 +78,21 @@ export default function App() {
     return () => stopAmbient(true);
   }, []);
 
-  // Sync theme attribute & browser theme-color meta tag
-  const activeTheme = state.theme || 'dark';
+  // Sync theme mode, style & browser theme-color meta tag
+  const activeTheme = state.theme || 'light';
+  const activeStyle = state.themeStyle || DEFAULT_THEME_STYLE;
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', activeTheme);
+    document.documentElement.setAttribute('data-style', activeStyle);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', activeTheme === 'light' ? '#f4f1ea' : '#060913');
+      const themeMeta = getThemeMeta(activeStyle);
+      meta.setAttribute(
+        'content',
+        themeMeta.metaColor[activeTheme === 'dark' ? 'dark' : 'light']
+      );
     }
-  }, [activeTheme]);
+  }, [activeTheme, activeStyle]);
 
   // Persist to localStorage
   useEffect(() => {
@@ -92,17 +113,28 @@ export default function App() {
     }
   }, [state.resolutions, selectedId]);
 
-  const showToast = (msg) => {
-    setToast({ id: Date.now(), msg });
+  const showToast = (msg, action = null) => {
+    const id = Date.now();
+    setToast({ id, msg, action });
     setTimeout(() => {
-      setToast((prev) => (prev && Date.now() - prev.id >= 2900 ? null : prev));
-    }, 3000);
+      setToast((prev) => (prev && prev.id === id ? null : prev));
+    }, action ? 4800 : 3000);
+  };
+
+  const openShareStudio = (mode = 'observatory', spotlightId = null) => {
+    setShareConfig({ mode, spotlightId: spotlightId || selectedId });
   };
 
   const handleBurn = (resolutionId, tier, note = '') => {
     const target = state.resolutions.find((r) => r.id === resolutionId);
-    setState((prev) => applyThrustBurn(prev, resolutionId, tier, note));
+    const prevBurns = state.logs.filter(
+      (l) => l.type === 'spark' || l.type === 'cruise' || l.type === 'full'
+    ).length;
+
+    const nextState = applyThrustBurn(state, resolutionId, tier, note);
+    setState(nextState);
     playBurnSound(tier, state.soundEnabled);
+
     if (target) {
       setBurstEvent({
         id: Date.now(),
@@ -110,6 +142,27 @@ export default function App() {
         color: target.color,
         tier,
       });
+
+      const updated = nextState.resolutions.find((r) => r.id === resolutionId);
+      const nextBurns = nextState.logs.filter(
+        (l) => l.type === 'spark' || l.type === 'cruise' || l.type === 'full'
+      ).length;
+
+      const crossedLock = target.altitude < 78 && updated && updated.altitude >= 78;
+      const hitBurnMilestone =
+        nextBurns > prevBurns && [5, 10, 15, 25, 50, 100, 200, 365].includes(nextBurns);
+
+      if (crossedLock) {
+        showToast(`Locked in on "${target.title}" (${Math.round(updated.altitude)}%)`, {
+          label: 'Share card',
+          onClick: () => openShareStudio('spotlight', resolutionId),
+        });
+      } else if (hitBurnMilestone) {
+        showToast(`Milestone reached: ${nextBurns} burns logged in 2027`, {
+          label: 'Share milestone',
+          onClick: () => openShareStudio('milestone', resolutionId),
+        });
+      }
     }
   };
 
@@ -165,7 +218,7 @@ export default function App() {
           id: `log-${Date.now()}`,
           resolutionId,
           resolutionTitle: res?.title || 'Orbit',
-          color: res?.color || '#2DD4BF',
+          color: res?.color || '#2E8B7D',
           day: prev.currentDay,
           type: 'recalibrate',
           note: `Shrank 2-min Spark to: "${newSpark}"`,
@@ -190,7 +243,7 @@ export default function App() {
           id: `log-${Date.now()}`,
           resolutionId,
           resolutionTitle: res?.title || 'Orbit',
-          color: res?.color || '#2DD4BF',
+          color: res?.color || '#2E8B7D',
           day: prev.currentDay,
           type: 'recalibrate',
           note: `Updated Anchor Cue: "${newCue}"`,
@@ -220,7 +273,7 @@ export default function App() {
           id: `log-${Date.now()}`,
           resolutionId,
           resolutionTitle: res?.title || 'Orbit',
-          color: res?.color || '#38BDF8',
+          color: res?.color || '#3C7294',
           day: prev.currentDay,
           type: 'shield',
           note: `Engaged ${days}-day Orbit Shield${reason ? `: ${reason}` : ''}`,
@@ -292,7 +345,7 @@ export default function App() {
   };
 
   const handleStartFresh = () => {
-    const fresh = { ...createFreshState(), theme: activeTheme };
+    const fresh = { ...createFreshState(), theme: activeTheme, themeStyle: activeStyle };
     setState(fresh);
     setSelectedId(null);
     setActiveView('observatory');
@@ -300,7 +353,7 @@ export default function App() {
   };
 
   const handleLoadDemo = () => {
-    const demo = { ...createDemoState(), theme: activeTheme };
+    const demo = { ...createDemoState(), theme: activeTheme, themeStyle: activeStyle };
     setState(demo);
     setSelectedId('res-read');
     setActiveView('observatory');
@@ -310,8 +363,18 @@ export default function App() {
   const handleToggleTheme = () => {
     setState((prev) => ({
       ...prev,
-      theme: (prev.theme || 'dark') === 'dark' ? 'light' : 'dark',
+      theme: (prev.theme || 'light') === 'dark' ? 'light' : 'dark',
     }));
+  };
+
+  const handleChangeThemeMode = (mode) => {
+    setState((prev) => ({ ...prev, theme: mode }));
+  };
+
+  const handleChangeThemeStyle = (themeStyle) => {
+    const meta = getThemeMeta(themeStyle);
+    setState((prev) => ({ ...prev, themeStyle }));
+    showToast(`Theme switched to ${meta.name}.`);
   };
 
   const handleToggleAmbient = () => {
@@ -363,9 +426,12 @@ export default function App() {
           setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
         }
         onToggleTheme={handleToggleTheme}
+        onChangeThemeMode={handleChangeThemeMode}
+        onChangeThemeStyle={handleChangeThemeStyle}
         onToggleAmbient={handleToggleAmbient}
         onChangeAmbientMood={handleChangeAmbientMood}
         onChangeAmbientVolume={handleChangeAmbientVolume}
+        onOpenShare={() => openShareStudio('observatory', selectedId)}
         onCreateNew={() => setShowCreateModal(true)}
         onStartFresh={handleStartFresh}
         onLoadDemo={handleLoadDemo}
@@ -386,6 +452,7 @@ export default function App() {
                 burstEvent={burstEvent}
                 northStar={state.northStar}
                 theme={activeTheme}
+                themeStyle={activeStyle}
                 onCreateNew={() => setShowCreateModal(true)}
               />
             </div>
@@ -403,6 +470,7 @@ export default function App() {
                   setRescueTargetId(id);
                   playCapsuleSound(state.soundEnabled);
                 }}
+                onOpenShare={(id) => openShareStudio('spotlight', id)}
                 onRemoveShield={handleRemoveShield}
                 onCreateNew={() => setShowCreateModal(true)}
               />
@@ -410,7 +478,12 @@ export default function App() {
           </div>
         )}
 
-        {activeView === 'horizon' && <HorizonView state={state} />}
+        {activeView === 'horizon' && (
+          <HorizonView
+            state={state}
+            onOpenShare={() => openShareStudio('milestone', selectedId)}
+          />
+        )}
 
         {activeView === 'vault' && (
           <VaultView
@@ -445,6 +518,16 @@ export default function App() {
         />
       )}
 
+      {shareConfig && (
+        <ShareModal
+          state={state}
+          initialMode={shareConfig.mode}
+          initialSpotlightId={shareConfig.spotlightId}
+          onClose={() => setShareConfig(null)}
+          onNotify={(msg) => showToast(msg)}
+        />
+      )}
+
       {/* Mobile Bottom Navigation */}
       <MobileBottomNav
         activeView={activeView}
@@ -455,8 +538,28 @@ export default function App() {
 
       {/* Subtle Toast (positioned safely above mobile bottom nav) */}
       {toast && (
-        <div className="fixed bottom-20 md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 px-4 py-2.5 rounded-xl bg-white/95 dark:bg-slate-900/95 border border-amber-500/40 dark:border-amber-400/35 text-xs font-medium text-slate-900 dark:text-amber-100 text-center sm:text-left shadow-xl shadow-slate-900/15 dark:shadow-black/50 backdrop-blur-md">
-          {toast.msg}
+        <div
+          className="fixed bottom-20 md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 px-4 py-2.5 rounded-md text-xs font-medium flex items-center justify-between sm:justify-start gap-3"
+          style={{
+            backgroundColor: 'var(--ink)',
+            color: 'var(--bg-surface)',
+            boxShadow: 'var(--shadow-popover)',
+          }}
+        >
+          <span>{toast.msg}</span>
+          {toast.action && (
+            <button
+              type="button"
+              onClick={() => {
+                const fn = toast.action.onClick;
+                setToast(null);
+                fn();
+              }}
+              className="underline underline-offset-2 font-semibold shrink-0 cursor-pointer"
+            >
+              {toast.action.label}
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  Orbit,
   BatteryLow,
   Zap,
   Flame,
@@ -9,18 +8,18 @@ import {
   Volume2,
   VolumeX,
   Headphones,
-  Compass,
-  TrendingUp,
-  Archive,
   RotateCcw,
   Pencil,
   Check,
   Sun,
   Moon,
   Calendar,
+  Share2,
+  Palette,
 } from 'lucide-react';
 import { formatDayOf2027 } from '../engine/orbitEngine';
 import { AMBIENT_MOODS } from '../engine/soundEngine';
+import { DEFAULT_THEME_STYLE, THEMES, getThemeMeta } from '../data/themes';
 
 export default function TopBar({
   state,
@@ -31,9 +30,12 @@ export default function TopBar({
   onAdvanceDays,
   onToggleSound,
   onToggleTheme,
+  onChangeThemeMode,
+  onChangeThemeStyle,
   onToggleAmbient,
   onChangeAmbientMood,
   onChangeAmbientVolume,
+  onOpenShare,
   onCreateNew,
   onStartFresh,
   onLoadDemo,
@@ -43,9 +45,11 @@ export default function TopBar({
   const [starDraft, setStarDraft] = useState(state.northStar);
   const [audioMenuOpen, setAudioMenuOpen] = useState(false);
   const [dayMenuOpen, setDayMenuOpen] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
 
   const audioMenuRef = useRef(null);
   const dayMenuRef = useRef(null);
+  const themeMenuRef = useRef(null);
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -55,8 +59,11 @@ export default function TopBar({
       if (dayMenuRef.current && !dayMenuRef.current.contains(e.target)) {
         setDayMenuOpen(false);
       }
+      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target)) {
+        setThemeMenuOpen(false);
+      }
     };
-    if (audioMenuOpen || dayMenuOpen) {
+    if (audioMenuOpen || dayMenuOpen || themeMenuOpen) {
       document.addEventListener('mousedown', handleOutside);
       document.addEventListener('touchstart', handleOutside);
     }
@@ -64,7 +71,7 @@ export default function TopBar({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('touchstart', handleOutside);
     };
-  }, [audioMenuOpen, dayMenuOpen]);
+  }, [audioMenuOpen, dayMenuOpen, themeMenuOpen]);
 
   const saveStar = () => {
     if (starDraft.trim()) {
@@ -74,9 +81,9 @@ export default function TopBar({
   };
 
   const navItems = [
-    { id: 'observatory', label: 'Observatory', icon: Compass },
-    { id: 'horizon', label: 'Horizon', icon: TrendingUp },
-    { id: 'vault', label: 'Vault', icon: Archive },
+    { id: 'observatory', label: 'Observatory' },
+    { id: 'horizon', label: 'Horizon' },
+    { id: 'vault', label: 'Vault' },
   ];
 
   const energies = [
@@ -87,138 +94,301 @@ export default function TopBar({
 
   const currentMood = state.ambientMood || 'observatory';
   const currentVolume = typeof state.ambientVolume === 'number' ? state.ambientVolume : 0.55;
-  const isDark = (state.theme || 'dark') === 'dark';
+  const isDark = (state.theme || 'light') === 'dark';
+  const currentStyle = state.themeStyle || DEFAULT_THEME_STYLE;
+  const currentThemeMeta = getThemeMeta(currentStyle);
 
   return (
     <header
-      className="sticky top-0 z-30 border-b border-slate-900/10 dark:border-slate-800/80 backdrop-blur-xl transition-colors"
-      style={{ backgroundColor: 'var(--bg-header)' }}
+      className="sticky top-0 z-30 border-b backdrop-blur-md transition-colors"
+      style={{
+        backgroundColor: 'var(--bg-header)',
+        borderColor: 'var(--border)',
+      }}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col gap-2.5">
-        {/* Row 1: Clean Brand + Desktop Nav + Minimal Utility Icons */}
-        <div className="flex items-center justify-between gap-3">
-          {/* Brand (subtitle only on desktop so mobile never collides!) */}
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-8 w-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
-              <Orbit className="w-4 h-4 text-amber-600 dark:text-amber-300" />
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6">
+        {/* Row 1: Editorial Wordmark + Underlined Nav + Utility Controls */}
+        <div className="flex items-center justify-between gap-3 h-14">
+          {/* Brand */}
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2 shrink-0">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+                className="text-[var(--ink)]"
+              >
+                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.25" strokeOpacity="0.35" />
+                <ellipse
+                  cx="12"
+                  cy="12"
+                  rx="9"
+                  ry="4"
+                  transform="rotate(-28 12 12)"
+                  stroke="currentColor"
+                  strokeWidth="1.35"
+                />
+                <circle cx="12" cy="12" r="2.2" fill="var(--accent)" />
+                <circle cx="19.3" cy="8.1" r="1.6" fill="currentColor" />
+              </svg>
+              <span className="font-editorial text-[22px] leading-none tracking-[-0.02em] text-[var(--ink)]">
+                Orbit
+              </span>
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold tracking-tight text-base text-slate-900 dark:text-white">
-                  Orbit
-                </span>
-              </div>
 
-              {/* North Star subtitle shown cleanly on lg+ desktop only */}
-              <div className="hidden lg:block">
-                {editingStar ? (
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <input
-                      autoFocus
-                      value={starDraft}
-                      onChange={(e) => setStarDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') saveStar();
-                        if (e.key === 'Escape') setEditingStar(false);
-                      }}
-                      className="bg-white dark:bg-slate-900 border border-amber-500/50 rounded px-2 py-0.5 text-xs text-slate-900 dark:text-white w-64 focus:outline-none"
-                    />
-                    <button
-                      onClick={saveStar}
-                      className="p-1 rounded bg-amber-500 dark:bg-amber-400 text-slate-950 cursor-pointer"
-                    >
-                      <Check className="w-3 h-3" />
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => {
-                      setStarDraft(state.northStar);
-                      setEditingStar(true);
+            {/* Subtle divider + North Star on desktop */}
+            <div
+              className="hidden lg:flex items-center gap-3 pl-3 border-l min-w-0"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              {editingStar ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    autoFocus
+                    value={starDraft}
+                    onChange={(e) => setStarDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') saveStar();
+                      if (e.key === 'Escape') setEditingStar(false);
                     }}
-                    className="group flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-amber-700 dark:hover:text-amber-200 transition truncate max-w-xs cursor-pointer"
-                    title="Click to edit your 2027 North Star"
+                    className="field-input rounded px-2 py-0.5 text-xs w-64"
+                  />
+                  <button
+                    onClick={saveStar}
+                    className="btn-ink p-1 rounded cursor-pointer"
+                    aria-label="Save North Star"
                   >
-                    <span className="truncate">{state.northStar}</span>
-                    <Pencil className="w-3 h-3 opacity-0 group-hover:opacity-100 transition shrink-0" />
+                    <Check className="w-3 h-3" />
                   </button>
-                )}
-              </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => {
+                    setStarDraft(state.northStar);
+                    setEditingStar(true);
+                  }}
+                  className="group flex items-center gap-1.5 text-xs text-[var(--ink-secondary)] hover:text-[var(--ink)] transition truncate max-w-[270px] cursor-pointer"
+                  title="Click to edit your 2027 North Star"
+                >
+                  <span className="truncate font-editorial italic text-[13.5px]">
+                    {state.northStar}
+                  </span>
+                  <Pencil className="w-3 h-3 opacity-0 group-hover:opacity-70 transition shrink-0" />
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Center Nav (Tablet & Desktop) */}
-          <nav className="hidden md:flex items-center gap-1 p-1 rounded-xl bg-slate-900/5 dark:bg-slate-900/80 border border-slate-900/10 dark:border-slate-800/90">
+          {/* Center Nav (Tablet & Desktop — clean editorial underline tabs) */}
+          <nav className="hidden md:flex items-center gap-6 h-full">
             {navItems.map((item) => {
-              const Icon = item.icon;
               const active = activeView === item.id;
               return (
                 <button
                   key={item.id}
                   onClick={() => onChangeView(item.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+                  className={`relative h-full inline-flex items-center text-[13px] font-medium transition cursor-pointer ${
                     active
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      ? 'text-[var(--ink)]'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-secondary)]'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
                   <span>{item.label}</span>
+                  {active && (
+                    <span
+                      className="absolute bottom-0 inset-x-0 h-[2px]"
+                      style={{ backgroundColor: 'var(--ink)' }}
+                    />
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Right Actions: Compact Theme + Audio + Desktop New Orbit */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Theme Toggle */}
+          {/* Right Actions */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Appearance / Theme Studio Menu */}
+            <div ref={themeMenuRef} className="sm:relative">
+              <button
+                onClick={() => {
+                  setThemeMenuOpen((o) => !o);
+                  setAudioMenuOpen(false);
+                  setDayMenuOpen(false);
+                }}
+                title={`Theme: ${currentThemeMeta.name}`}
+                aria-label="Theme settings"
+                className="btn-ghost h-8 px-2 sm:px-2.5 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">{currentThemeMeta.name}</span>
+              </button>
+
+              {themeMenuOpen && (
+                <div className="surface-popover absolute inset-x-4 top-[58px] sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 rounded-lg p-4 space-y-3.5 z-50">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--ink)]">
+                      Appearance
+                    </span>
+                    <div className="surface-inset inline-flex p-0.5 rounded-md">
+                      {[
+                        { id: 'light', label: 'Light', icon: Sun },
+                        { id: 'dark', label: 'Dark', icon: Moon },
+                      ].map((m) => {
+                        const Icon = m.icon;
+                        const active = (isDark ? 'dark' : 'light') === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => onChangeThemeMode?.(m.id)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] text-[11px] font-medium transition cursor-pointer"
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: 'var(--bg-elevated)',
+                                    color: 'var(--ink)',
+                                  }
+                                : { color: 'var(--ink-muted)' }
+                            }
+                          >
+                            <Icon className="w-3 h-3" />
+                            <span>{m.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-1.5 max-h-[320px] overflow-y-auto pr-0.5">
+                    {THEMES.map((t) => {
+                      const active = currentStyle === t.id;
+                      const swatches = t.swatches[isDark ? 'dark' : 'light'];
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => onChangeThemeStyle?.(t.id)}
+                          className="w-full text-left px-3 py-2 rounded-md border flex items-center justify-between gap-3 transition cursor-pointer"
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: 'var(--bg-subtle)',
+                                  borderColor: 'var(--ink)',
+                                }
+                              : {
+                                  backgroundColor: 'transparent',
+                                  borderColor: 'var(--border)',
+                                }
+                          }
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-medium text-[var(--ink)]">
+                                {t.name}
+                              </span>
+                              {active && (
+                                <Check className="w-3 h-3 text-[var(--accent)] shrink-0" />
+                              )}
+                            </div>
+                            <div className="text-[11px] text-[var(--ink-muted)] truncate mt-0.5">
+                              {t.tagline}
+                            </div>
+                          </div>
+
+                          {/* 3-dot miniature palette preview */}
+                          <div
+                            className="inline-flex items-center gap-1 px-1.5 py-1 rounded border shrink-0"
+                            style={{
+                              backgroundColor: swatches[0],
+                              borderColor: 'rgba(128,128,128,0.22)',
+                            }}
+                          >
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: swatches[1] }}
+                            />
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: swatches[2] }}
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Quick Light/Dark Toggle */}
             <button
               onClick={onToggleTheme}
-              title={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
-              aria-label="Toggle color theme"
-              className="h-9 w-9 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-900/10 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-300 flex items-center justify-center transition cursor-pointer"
+              title={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
+              aria-label="Toggle light or dark mode"
+              className="btn-ghost h-8 w-8 rounded-md flex items-center justify-center cursor-pointer"
             >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
 
-            {/* Single Clean Audio Mixer Button */}
-            <div ref={audioMenuRef} className="relative">
+            {/* Audio Mixer */}
+            <div ref={audioMenuRef} className="sm:relative">
               <button
-                onClick={() => setAudioMenuOpen((o) => !o)}
-                title="Observatory Audio & Ambient Soundscape"
-                className={`h-9 px-2.5 sm:px-3 rounded-xl border inline-flex items-center gap-2 text-xs font-medium transition cursor-pointer ${
+                onClick={() => {
+                  setAudioMenuOpen((o) => !o);
+                  setThemeMenuOpen(false);
+                  setDayMenuOpen(false);
+                }}
+                title="Ambient Soundscape & Chimes"
+                className="h-8 px-2.5 rounded-md border inline-flex items-center gap-2 text-xs font-medium transition cursor-pointer"
+                style={
                   ambientPlaying
-                    ? 'bg-teal-500/12 border-teal-600/35 text-teal-800 dark:bg-teal-400/12 dark:border-teal-400/40 dark:text-teal-200'
-                    : 'bg-white/80 dark:bg-slate-900/80 border-slate-900/10 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-900/25 dark:hover:border-slate-700'
-                }`}
+                    ? {
+                        backgroundColor: 'var(--sage-soft)',
+                        borderColor: 'var(--sage-border)',
+                        color: 'var(--sage)',
+                      }
+                    : {
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border)',
+                        color: 'var(--ink-secondary)',
+                      }
+                }
               >
                 {ambientPlaying ? (
-                  <span className="inline-flex items-end gap-[2px] h-3.5 w-3.5 justify-center">
-                    <span className="w-[2.5px] h-full rounded-full bg-teal-600 dark:bg-teal-300 origin-bottom sound-bar-1" />
-                    <span className="w-[2.5px] h-full rounded-full bg-amber-600 dark:bg-amber-300 origin-bottom sound-bar-2" />
-                    <span className="w-[2.5px] h-full rounded-full bg-teal-600 dark:bg-teal-300 origin-bottom sound-bar-3" />
+                  <span className="inline-flex items-end gap-[2px] h-3 w-3 justify-center">
+                    <span
+                      className="w-[2px] h-full origin-bottom sound-bar-1"
+                      style={{ backgroundColor: 'var(--sage)' }}
+                    />
+                    <span
+                      className="w-[2px] h-full origin-bottom sound-bar-2"
+                      style={{ backgroundColor: 'var(--sage)' }}
+                    />
+                    <span
+                      className="w-[2px] h-full origin-bottom sound-bar-3"
+                      style={{ backgroundColor: 'var(--sage)' }}
+                    />
                   </span>
                 ) : (
-                  <Headphones className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+                  <Headphones className="w-3.5 h-3.5" />
                 )}
                 <span className="hidden sm:inline">
                   {ambientPlaying ? 'Sound On' : 'Audio'}
                 </span>
               </button>
 
-              {/* Audio Mixer Popover */}
               {audioMenuOpen && (
-                <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] glass-panel rounded-2xl border border-slate-900/15 dark:border-slate-700/80 shadow-2xl p-4 space-y-4 z-50">
+                <div className="surface-popover absolute inset-x-4 top-[58px] sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72 rounded-lg p-4 space-y-4 z-50">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                    <span className="text-xs font-semibold text-[var(--ink)]">
                       Background Audio
                     </span>
                     <button
                       onClick={onToggleAmbient}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                        ambientPlaying
-                          ? 'bg-teal-500/15 text-teal-800 border border-teal-600/30 dark:bg-teal-400/20 dark:text-teal-200 dark:border-teal-400/35'
-                          : 'bg-amber-500 dark:bg-amber-400 text-slate-950'
+                      className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${
+                        ambientPlaying ? 'btn-ghost' : 'btn-ink'
                       }`}
                     >
                       {ambientPlaying ? 'Pause' : 'Play'}
@@ -232,19 +402,33 @@ export default function TopBar({
                         <button
                           key={m.id}
                           onClick={() => onChangeAmbientMood(m.id)}
-                          className={`w-full text-left px-3 py-2 rounded-xl border transition cursor-pointer ${
+                          className="w-full text-left px-3 py-2 rounded-md border transition cursor-pointer"
+                          style={
                             active
-                              ? 'bg-teal-500/10 border-teal-600/40 text-slate-900 dark:bg-slate-800/90 dark:border-teal-400/50 dark:text-white'
-                              : 'bg-white/70 dark:bg-slate-950/60 border-slate-900/10 dark:border-slate-800/80 text-slate-700 dark:text-slate-300'
-                          }`}
+                              ? {
+                                  backgroundColor: 'var(--bg-subtle)',
+                                  borderColor: 'var(--border-strong)',
+                                  color: 'var(--ink)',
+                                }
+                              : {
+                                  backgroundColor: 'transparent',
+                                  borderColor: 'var(--border)',
+                                  color: 'var(--ink-secondary)',
+                                }
+                          }
                         >
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold">{m.label}</span>
+                            <span className="text-xs font-medium text-[var(--ink)]">
+                              {m.label}
+                            </span>
                             {active && (
-                              <span className="h-1.5 w-1.5 rounded-full bg-teal-600 dark:bg-teal-300" />
+                              <span
+                                className="h-1.5 w-1.5 rounded-full"
+                                style={{ backgroundColor: 'var(--accent)' }}
+                              />
                             )}
                           </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          <div className="text-[11px] text-[var(--ink-muted)] mt-0.5">
                             {m.desc}
                           </div>
                         </button>
@@ -252,10 +436,10 @@ export default function TopBar({
                     })}
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-500 dark:text-slate-400">Volume</span>
-                      <span className="font-mono-tech text-slate-800 dark:text-slate-200">
+                      <span className="text-[var(--ink-secondary)]">Volume</span>
+                      <span className="font-mono-tech text-[var(--ink)]">
                         {Math.round(currentVolume * 100)}%
                       </span>
                     </div>
@@ -265,26 +449,25 @@ export default function TopBar({
                       max={100}
                       value={Math.round(currentVolume * 100)}
                       onChange={(e) => onChangeAmbientVolume(Number(e.target.value) / 100)}
-                      className="w-full accent-teal-600 dark:accent-teal-400 cursor-pointer h-2"
+                      className="instrument-slider"
                     />
                   </div>
 
-                  <div className="pt-3 border-t border-slate-900/10 dark:border-slate-800/80 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                  <div
+                    className="pt-3 border-t flex items-center justify-between"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <div className="flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
                       {state.soundEnabled ? (
-                        <Volume2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-300" />
+                        <Volume2 className="w-3.5 h-3.5 text-[var(--ink)]" />
                       ) : (
-                        <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                        <VolumeX className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
                       )}
-                      <span>UI Chimes</span>
+                      <span>Interaction Chimes</span>
                     </div>
                     <button
                       onClick={onToggleSound}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition cursor-pointer ${
-                        state.soundEnabled
-                          ? 'bg-teal-500/12 border-teal-600/30 text-teal-800 dark:bg-teal-400/15 dark:border-teal-400/35 dark:text-teal-200'
-                          : 'bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-500'
-                      }`}
+                      className="btn-ghost px-2.5 py-1 rounded text-xs font-medium cursor-pointer"
                     >
                       {state.soundEnabled ? 'On' : 'Muted'}
                     </button>
@@ -293,10 +476,20 @@ export default function TopBar({
               )}
             </div>
 
-            {/* New Orbit button shown on md+ (mobile already has it in bottom bar!) */}
+            {/* Share Snapshot */}
+            <button
+              onClick={onOpenShare}
+              title="Share stats or milestone card"
+              className="btn-ghost h-8 px-2.5 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Share</span>
+            </button>
+
+            {/* New Orbit CTA (md+) */}
             <button
               onClick={onCreateNew}
-              className="hidden md:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 dark:bg-amber-400 dark:hover:bg-amber-300 text-slate-950 font-semibold text-xs transition shadow-sm cursor-pointer"
+              className="btn-ink hidden md:inline-flex items-center gap-1.5 h-8 px-3 rounded-md font-medium text-xs cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>New Orbit</span>
@@ -304,12 +497,17 @@ export default function TopBar({
           </div>
         </div>
 
-        {/* Row 2: Calm Energy Dial + Compact Date/Lab Trigger (ZERO clipping!) */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-900/10 dark:border-slate-800/60">
+        {/* Row 2: Energy Dial + Date & Time Lab */}
+        <div
+          className="flex items-center justify-between gap-2 py-2 border-t"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           {/* Energy Segmented Control */}
-          <div className="flex items-center gap-2">
-            <span className="hidden sm:inline text-xs text-slate-500">Energy:</span>
-            <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-900/5 dark:bg-slate-900 border border-slate-900/10 dark:border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <span className="hidden sm:inline text-xs text-[var(--ink-muted)]">
+              Today’s energy
+            </span>
+            <div className="surface-inset inline-flex items-center p-0.5 rounded-md">
               {energies.map((e) => {
                 const Icon = e.icon;
                 const active = state.energyLevel === e.id;
@@ -317,17 +515,21 @@ export default function TopBar({
                   <button
                     key={e.id}
                     onClick={() => onChangeEnergy(e.id)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] text-xs font-medium transition cursor-pointer ${
                       active
-                        ? e.id === 'low'
-                          ? 'bg-amber-500/18 text-amber-900 border border-amber-500/35 dark:bg-amber-400/20 dark:text-amber-200 dark:border-amber-400/35'
-                          : e.id === 'steady'
-                            ? 'bg-teal-500/18 text-teal-900 border border-teal-600/35 dark:bg-teal-400/20 dark:text-teal-200 dark:border-teal-400/35'
-                            : 'bg-violet-500/18 text-violet-900 border border-violet-600/35 dark:bg-violet-400/20 dark:text-violet-200 dark:border-violet-400/35'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
+                        ? 'text-[var(--ink)]'
+                        : 'text-[var(--ink-muted)] hover:text-[var(--ink-secondary)]'
                     }`}
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--bg-elevated)',
+                            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.06)',
+                          }
+                        : undefined
+                    }
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    <Icon className="w-3 h-3" />
                     <span>{e.label}</span>
                   </button>
                 );
@@ -335,87 +537,98 @@ export default function TopBar({
             </div>
           </div>
 
-          {/* Date & Time-Simulator Popover Trigger */}
+          {/* Date & Time Simulator */}
           <div ref={dayMenuRef} className="relative flex items-center gap-2">
-            {/* Desktop inline shortcuts */}
             <div className="hidden md:flex items-center gap-2">
-              <div className="inline-flex items-center rounded-lg bg-white/80 dark:bg-slate-900 border border-slate-900/10 dark:border-slate-800 overflow-hidden">
+              <div
+                className="inline-flex items-center rounded-md border overflow-hidden"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border)',
+                }}
+              >
                 <button
                   onClick={() => onAdvanceDays(1)}
                   title="Simulate +1 day"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-slate-800 transition cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono-tech text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--bg-subtle)] transition cursor-pointer"
                 >
-                  <FastForward className="w-3 h-3 text-amber-600 dark:text-amber-300" /> +1d
+                  <FastForward className="w-3 h-3 text-[var(--brass)]" />
+                  +1d
                 </button>
-                <div className="w-px h-4 bg-slate-900/10 dark:bg-slate-800" />
+                <div className="w-px h-4" style={{ backgroundColor: 'var(--border)' }} />
                 <button
                   onClick={() => onAdvanceDays(4)}
                   title="Simulate +4 days"
-                  className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-slate-800 transition cursor-pointer"
+                  className="px-2.5 py-1 text-xs font-mono-tech text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--bg-subtle)] transition cursor-pointer"
                 >
                   +4d
                 </button>
               </div>
+
               {state.isDemo ? (
                 <button
                   onClick={onStartFresh}
-                  className="px-2.5 py-1 rounded-lg bg-teal-500/12 hover:bg-teal-500/20 border border-teal-600/30 dark:bg-teal-400/10 dark:border-teal-400/30 text-teal-800 dark:text-teal-200 text-xs font-medium transition cursor-pointer"
+                  className="btn-ghost px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer"
+                  style={{ color: 'var(--sage)', borderColor: 'var(--sage-border)' }}
                 >
                   Start My 2027
                 </button>
               ) : (
                 <button
                   onClick={onLoadDemo}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900 border border-slate-900/10 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs transition cursor-pointer"
+                  className="btn-ghost inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" /> Demo
                 </button>
               )}
             </div>
 
-            {/* Clean Date Pill (toggles Time Lab popover on mobile, shows date cleanly on desktop) */}
             <button
-              onClick={() => setDayMenuOpen((o) => !o)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900/90 border border-slate-900/10 dark:border-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer"
+              onClick={() => {
+                setDayMenuOpen((o) => !o);
+                setThemeMenuOpen(false);
+                setAudioMenuOpen(false);
+              }}
+              className="btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-[var(--ink)] cursor-pointer"
               title="Time simulator & demo options"
             >
-              <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
-              <span className="tabular-nums">{formatDayOf2027(state.currentDay)}</span>
+              <Calendar className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
+              <span className="font-mono-tech">{formatDayOf2027(state.currentDay)}</span>
             </button>
 
             {dayMenuOpen && (
-              <div className="absolute right-0 top-full mt-2 w-60 glass-panel rounded-2xl border border-slate-900/15 dark:border-slate-700/80 shadow-2xl p-3.5 space-y-3 z-50">
+              <div className="surface-popover absolute right-0 top-full mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-lg p-3.5 space-y-3 z-50">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-900 dark:text-white">
-                    Time Simulator
+                  <span className="font-semibold text-[var(--ink)]">Time Simulator</span>
+                  <span className="font-mono-tech text-[var(--ink-muted)]">
+                    Day {state.currentDay}/365
                   </span>
-                  <span className="font-mono-tech text-slate-500">Day {state.currentDay}/365</span>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Fast-forward days to test orbital drift, shields, and rescue letters.
+                <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                  Step forward in time to observe orbital drift, shields, and rescue letters.
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => onAdvanceDays(1)}
-                    className="py-2 rounded-xl bg-slate-900/5 dark:bg-slate-800 hover:bg-slate-900/10 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center justify-center gap-1 cursor-pointer"
+                    className="btn-ghost py-1.5 rounded-md text-xs font-mono-tech inline-flex items-center justify-center gap-1 cursor-pointer"
                   >
-                    <FastForward className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" /> +1 Day
+                    <FastForward className="w-3 h-3 text-[var(--brass)]" /> +1 Day
                   </button>
                   <button
                     onClick={() => onAdvanceDays(4)}
-                    className="py-2 rounded-xl bg-slate-900/5 dark:bg-slate-800 hover:bg-slate-900/10 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
+                    className="btn-ghost py-1.5 rounded-md text-xs font-mono-tech cursor-pointer"
                   >
                     +4 Days
                   </button>
                 </div>
-                <div className="pt-2 border-t border-slate-900/10 dark:border-slate-800">
+                <div className="pt-2.5 border-t" style={{ borderColor: 'var(--border)' }}>
                   {state.isDemo ? (
                     <button
                       onClick={() => {
                         setDayMenuOpen(false);
                         onStartFresh();
                       }}
-                      className="w-full py-2 rounded-xl bg-teal-500/15 border border-teal-600/30 dark:bg-teal-400/15 dark:border-teal-400/30 text-teal-800 dark:text-teal-200 text-xs font-semibold cursor-pointer"
+                      className="btn-ink w-full py-2 rounded-md text-xs font-medium cursor-pointer"
                     >
                       Start My Real 2027
                     </button>
@@ -425,7 +638,7 @@ export default function TopBar({
                         setDayMenuOpen(false);
                         onLoadDemo();
                       }}
-                      className="w-full py-2 rounded-xl bg-slate-900/5 dark:bg-slate-900 border border-slate-900/10 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="btn-ghost w-full py-2 rounded-md text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" /> Reload Demo
                     </button>

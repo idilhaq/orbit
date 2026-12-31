@@ -4,13 +4,22 @@ export const STORAGE_KEY = 'orbit-state-v1';
 export const LEGACY_STORAGE_KEY = 'orbit-2027-state-v1';
 
 export const PLANET_PALETTE = [
-  { id: 'teal', hex: '#2DD4BF', name: 'Bioluminescent Teal' },
-  { id: 'gold', hex: '#F5B942', name: 'Solar Brass' },
-  { id: 'violet', hex: '#A78BFA', name: 'Nebula Violet' },
-  { id: 'cyan', hex: '#38BDF8', name: 'Cryo Cyan' },
-  { id: 'rose', hex: '#FB7185', name: 'Supernova Rose' },
-  { id: 'emerald', hex: '#34D399', name: 'Aurora Emerald' },
+  { id: 'verdigris', hex: '#2E8B7D', name: 'Verdigris' },
+  { id: 'ochre', hex: '#B87D32', name: 'Brass Ochre' },
+  { id: 'indigo', hex: '#5E669A', name: 'Slate Indigo' },
+  { id: 'cerulean', hex: '#3C7294', name: 'Cerulean Ink' },
+  { id: 'terracotta', hex: '#BE533C', name: 'Terracotta' },
+  { id: 'moss', hex: '#5E8053', name: 'Sage Moss' },
 ];
+
+export const LEGACY_COLOR_MAP = {
+  '#2DD4BF': '#2E8B7D',
+  '#F5B942': '#B87D32',
+  '#A78BFA': '#5E669A',
+  '#38BDF8': '#3C7294',
+  '#FB7185': '#BE533C',
+  '#34D399': '#5E8053',
+};
 
 export const CADENCE_CONFIG = {
   daily: {
@@ -45,27 +54,24 @@ export const TIER_CONFIG = {
     tagline: '2-Min Minimum Viable',
     boost: 14,
     energyMatch: 'low',
-    badgeClass:
-      'text-amber-700 bg-amber-500/12 border-amber-500/30 dark:text-amber-300 dark:bg-amber-400/10 dark:border-amber-400/25',
-    dotColor: '#F5B942',
+    tone: 'brass',
+    dotColor: '#B87D32',
   },
   cruise: {
     label: 'Cruise',
     tagline: 'Steady Target Session',
     boost: 24,
     energyMatch: 'steady',
-    badgeClass:
-      'text-teal-700 bg-teal-500/12 border-teal-500/30 dark:text-teal-300 dark:bg-teal-400/10 dark:border-teal-400/25',
-    dotColor: '#2DD4BF',
+    tone: 'sage',
+    dotColor: '#2E8B7D',
   },
   full: {
     label: 'Full Burn',
     tagline: 'High-Energy Stretch',
     boost: 34,
     energyMatch: 'high',
-    badgeClass:
-      'text-violet-700 bg-violet-500/12 border-violet-500/30 dark:text-violet-300 dark:bg-violet-400/10 dark:border-violet-400/25',
-    dotColor: '#A78BFA',
+    tone: 'accent',
+    dotColor: '#B84A27',
   },
 };
 
@@ -98,10 +104,8 @@ export function getOrbitZone(altitude, shielded = false) {
   if (shielded) {
     return {
       key: 'shielded',
-      label: 'Orbit Shielded',
-      color: '#0284C7',
-      badge:
-        'bg-sky-500/12 text-sky-700 border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-400/30',
+      label: 'Shielded',
+      tone: 'cobalt',
       summary: 'Gravitational decay paused guilt-free.',
     };
   }
@@ -109,9 +113,7 @@ export function getOrbitZone(altitude, shielded = false) {
     return {
       key: 'locked',
       label: 'Locked In',
-      color: '#0D9488',
-      badge:
-        'bg-teal-500/12 text-teal-700 border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-400/30',
+      tone: 'sage',
       summary: 'Tight, high-momentum inner orbit.',
     };
   }
@@ -119,9 +121,7 @@ export function getOrbitZone(altitude, shielded = false) {
     return {
       key: 'cruising',
       label: 'Cruising',
-      color: '#D97706',
-      badge:
-        'bg-amber-500/12 text-amber-700 border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200 dark:border-amber-400/30',
+      tone: 'brass',
       summary: 'Stable trajectory. Keep firing sparks.',
     };
   }
@@ -129,18 +129,14 @@ export function getOrbitZone(altitude, shielded = false) {
     return {
       key: 'drifting',
       label: 'Drifting',
-      color: '#E11D48',
-      badge:
-        'bg-rose-500/12 text-rose-700 border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/35',
+      tone: 'alert',
       summary: 'Pulling outward. A 2-min Spark arrests drift.',
     };
   }
   return {
     key: 'escape',
     label: 'Escape Rim',
-    color: '#E11D48',
-    badge:
-      'bg-rose-500/18 text-rose-800 border-rose-500/45 dark:bg-rose-600/20 dark:text-rose-200 dark:border-rose-500/50',
+    tone: 'alert',
     summary: 'Time to unseal your Rescue Letter or shrink the Spark.',
   };
 }

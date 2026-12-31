@@ -21,10 +21,13 @@ export default function MobileBottomNav({
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-900/10 dark:border-slate-800/90 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] transition-colors"
-      style={{ backgroundColor: 'var(--bg-header)' }}
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-md pb-[env(safe-area-inset-bottom)] transition-colors"
+      style={{
+        backgroundColor: 'var(--bg-header)',
+        borderColor: 'var(--border)',
+      }}
     >
-      <div className="grid grid-cols-4 items-center px-2 py-1.5">
+      <div className="grid grid-cols-4 items-center px-2 py-1">
         {items.map((item) => {
           const Icon = item.icon;
           const active = activeView === item.id;
@@ -32,16 +35,25 @@ export default function MobileBottomNav({
             <button
               key={item.id}
               onClick={() => onChangeView(item.id)}
-              className={`relative flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl transition cursor-pointer ${
-                active
-                  ? 'text-amber-700 bg-amber-500/12 dark:text-amber-300 dark:bg-amber-400/10'
-                  : 'text-slate-500 dark:text-slate-400 active:text-slate-900 dark:active:text-slate-200'
-              }`}
+              className="relative flex flex-col items-center justify-center gap-0.5 py-2 transition cursor-pointer"
+              style={{ color: active ? 'var(--ink)' : 'var(--ink-muted)' }}
             >
+              {active && (
+                <span
+                  className="absolute top-0 w-7 h-[2px]"
+                  style={{ backgroundColor: 'var(--ink)' }}
+                />
+              )}
               <div className="relative">
-                <Icon className="w-5 h-5" />
+                <Icon className="w-[18px] h-[18px]" />
                 {item.badge && (
-                  <span className="absolute -top-1 -right-2 h-4 min-w-[16px] px-1 rounded-full bg-rose-600 dark:bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  <span
+                    className="absolute -top-1 -right-2 h-3.5 min-w-[14px] px-1 rounded-full text-[9px] font-mono-tech font-semibold flex items-center justify-center"
+                    style={{
+                      backgroundColor: 'var(--alert)',
+                      color: '#FAF8F2',
+                    }}
+                  >
                     {item.badge}
                   </span>
                 )}
@@ -53,14 +65,19 @@ export default function MobileBottomNav({
 
         <button
           onClick={onCreateNew}
-          className="flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl active:bg-amber-500/10 transition cursor-pointer"
+          className="flex flex-col items-center justify-center gap-0.5 py-2 transition cursor-pointer"
+          style={{ color: 'var(--ink)' }}
         >
-          <div className="h-5 w-5 rounded-full bg-amber-500 dark:bg-amber-400 text-slate-950 flex items-center justify-center">
-            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+          <div
+            className="h-5 w-5 rounded-full flex items-center justify-center"
+            style={{
+              backgroundColor: 'var(--ink)',
+              color: 'var(--bg-surface)',
+            }}
+          >
+            <Plus className="w-3 h-3 stroke-[2.5]" />
           </div>
-          <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-200">
-            New Orbit
-          </span>
+          <span className="text-[11px] font-medium">New</span>
         </button>
       </div>
     </nav>

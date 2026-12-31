@@ -1,7 +1,5 @@
 import React, { useRef } from 'react';
 import {
-  Mail,
-  Award,
   Download,
   Upload,
   RotateCcw,
@@ -48,17 +46,17 @@ export default function VaultView({
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* Sealed Time Capsules */}
-      <div className="glass-panel rounded-2xl p-4 sm:p-6 space-y-5 shadow-lg shadow-slate-900/5 dark:shadow-none">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="surface-panel rounded-lg p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <div className="text-[11px] font-mono-tech uppercase tracking-widest text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
-              <Mail className="w-3.5 h-3.5" /> Time Capsule Archive
+            <div className="text-xs font-mono-tech text-[var(--ink-muted)]">
+              Time Capsule Archive
             </div>
-            <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white mt-1">
+            <h2 className="text-2xl font-editorial text-[var(--ink)] mt-0.5">
               Letters from Dec 31 You
             </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              Every active orbit carries your original “Why” and compassionate rescue note.
+            <p className="text-xs text-[var(--ink-secondary)] mt-1">
+              Each active orbit carries your original reason and a compassionate note for hard days.
             </p>
           </div>
 
@@ -66,13 +64,13 @@ export default function VaultView({
           <div className="flex items-center gap-2">
             <button
               onClick={handleExport}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-900/12 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 transition cursor-pointer"
+              className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" /> Export JSON
             </button>
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-900/12 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 transition cursor-pointer"
+              className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" /> Import
             </button>
@@ -87,102 +85,115 @@ export default function VaultView({
         </div>
 
         {state.resolutions.length === 0 ? (
-          <p className="text-sm text-slate-500 py-4">
-            No sealed time capsules yet. Forge a new orbit to seal your first letter.
+          <p className="text-sm text-[var(--ink-muted)] py-4">
+            No sealed time capsules yet. Add a resolution to seal your first letter.
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {state.resolutions.map((res) => (
-              <div key={res.id} className="capsule-letter rounded-2xl p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+              <article key={res.id} className="capsule-letter rounded-md p-5 space-y-3.5">
+                <div
+                  className="flex items-center justify-between gap-2 pb-2.5 border-b"
+                  style={{ borderColor: 'var(--letter-rule)' }}
+                >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className="h-2.5 w-2.5 rounded-full shrink-0"
+                      className="h-2 w-2 rounded-full shrink-0"
                       style={{ backgroundColor: res.color }}
                     />
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                    <h3 className="text-sm font-medium text-[var(--ink)] truncate">
                       {res.title}
                     </h3>
                   </div>
-                  <span className="text-[11px] font-mono-tech text-amber-800/80 dark:text-amber-300/75 shrink-0">
+                  <span className="text-[11px] font-mono-tech text-[var(--ink-muted)] shrink-0">
                     {res.timeCapsule?.sealedDate || 'Dec 31, 2026'}
                   </span>
                 </div>
 
-                <p className="text-base font-editorial italic text-slate-800 dark:text-amber-50/90 leading-relaxed">
+                <p className="text-[17px] font-editorial italic text-[var(--ink)] leading-relaxed">
                   “{res.timeCapsule?.why}”
                 </p>
 
-                <div className="pt-2.5 border-t border-amber-700/15 dark:border-amber-400/15">
-                  <div className="text-[11px] font-mono-tech uppercase tracking-wider text-amber-800 dark:text-amber-300/80 mb-1">
+                <div
+                  className="pt-3 border-t"
+                  style={{ borderColor: 'var(--letter-rule)' }}
+                >
+                  <div className="text-[11px] font-mono-tech text-[var(--brass)] mb-1">
                     Rescue Note
                   </div>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
                     {res.timeCapsule?.rescueNote}
                   </p>
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
       {/* Hall of Honorable Retirements */}
-      <div className="glass-panel rounded-2xl p-4 sm:p-6 space-y-4 shadow-lg shadow-slate-900/5 dark:shadow-none">
+      <section className="surface-panel rounded-lg p-5 sm:p-6 space-y-4">
         <div>
-          <div className="text-[11px] font-mono-tech uppercase tracking-widest text-teal-700 dark:text-teal-300 flex items-center gap-1.5">
-            <Award className="w-3.5 h-3.5" /> Hall of Honorable Retirements
+          <div className="text-xs font-mono-tech text-[var(--ink-muted)]">
+            Honorable Retirements
           </div>
-          <h3 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white mt-1">
+          <h3 className="text-xl font-editorial text-[var(--ink)] mt-0.5">
             Consciously Released Orbits
           </h3>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-            Letting go of an outdated resolution on purpose is wisdom, not quitting.
+          <p className="text-xs text-[var(--ink-secondary)] mt-1">
+            Letting go of an outdated resolution on purpose is clarity, not quitting.
           </p>
         </div>
 
         {state.retired.length === 0 ? (
-          <div className="rounded-xl bg-white/60 dark:bg-slate-900/50 border border-slate-900/10 dark:border-slate-800/80 p-5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            No retired resolutions yet. If a goal ever stops fitting your season of life, open its{' '}
-            <span className="font-semibold text-slate-900 dark:text-slate-200">
-              Rescue → Friction Triage
-            </span>{' '}
-            panel to retire it with honor and keep the lesson here.
+          <div className="surface-inset rounded-md p-4 text-xs text-[var(--ink-secondary)] leading-relaxed">
+            No retired resolutions yet. If a goal stops fitting your season, open its{' '}
+            <strong className="font-medium text-[var(--ink)]">
+              Capsule &amp; Triage
+            </strong>{' '}
+            panel to retire it with honor and preserve what you learned here.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {state.retired.map((item) => (
               <div
                 key={item.id}
-                className="glass-card rounded-xl p-4 space-y-2.5 flex flex-col justify-between"
+                className="rounded-md border p-4 space-y-3 flex flex-col justify-between"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  borderColor: 'var(--border)',
+                }}
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span
-                        className="h-2.5 w-2.5 rounded-full opacity-75"
+                        className="h-2 w-2 rounded-full opacity-75"
                         style={{ backgroundColor: item.color }}
                       />
-                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-200">
+                      <span className="text-sm font-medium text-[var(--ink)]">
                         {item.title}
                       </span>
                     </div>
-                    <span className="text-[11px] font-mono-tech text-slate-500">
+                    <span className="text-[11px] font-mono-tech text-[var(--ink-muted)]">
                       Retired {formatDayOf2027(item.retiredDay)}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 italic leading-relaxed">
+                  <p className="text-sm font-editorial italic text-[var(--ink-secondary)] leading-relaxed">
                     “{item.lessonLearned}”
                   </p>
                 </div>
 
-                <div className="pt-2 border-t border-slate-900/10 dark:border-slate-800/80 flex items-center justify-between">
-                  <span className="text-xs font-mono-tech text-slate-500">
-                    {item.totalBurns || 0} total burns logged
+                <div
+                  className="pt-2.5 border-t flex items-center justify-between"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <span className="text-xs font-mono-tech text-[var(--ink-muted)]">
+                    {item.totalBurns || 0} burns logged
                   </span>
                   <button
                     onClick={() => onRestoreRetired(item.id)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 dark:text-teal-300 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink)] hover:underline underline-offset-2 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> Re-launch Orbit
                   </button>
@@ -191,7 +202,7 @@ export default function VaultView({
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

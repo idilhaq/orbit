@@ -13,6 +13,7 @@ import {
   Plus,
   ChevronRight,
   MessageSquarePlus,
+  Share2,
 } from 'lucide-react';
 import {
   CADENCE_CONFIG,
@@ -31,6 +32,14 @@ const ENERGY_TO_TIER = {
   high: 'full',
 };
 
+const ZONE_COLOR_VAR = {
+  shielded: 'var(--cobalt)',
+  locked: 'var(--sage)',
+  cruising: 'var(--brass)',
+  drifting: 'var(--alert)',
+  escape: 'var(--alert)',
+};
+
 export default function ResolutionDeck({
   resolutions,
   selectedId,
@@ -40,6 +49,7 @@ export default function ResolutionDeck({
   logs,
   onBurn,
   onOpenRescue,
+  onOpenShare,
   onRemoveShield,
   onCreateNew,
 }) {
@@ -57,23 +67,26 @@ export default function ResolutionDeck({
 
   if (!selected) {
     return (
-      <div className="glass-panel rounded-2xl p-6 flex flex-col items-center justify-center text-center min-h-[380px] gap-4">
-        <div className="h-12 w-12 rounded-2xl bg-amber-500/12 border border-amber-500/30 flex items-center justify-center text-amber-700 dark:text-amber-300">
-          <Compass className="w-6 h-6" />
+      <div className="surface-panel rounded-lg p-6 flex flex-col items-center justify-center text-center min-h-[380px] gap-4">
+        <div
+          className="h-11 w-11 rounded-md border flex items-center justify-center text-[var(--ink-secondary)]"
+          style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-subtle)' }}
+        >
+          <Compass className="w-5 h-5" />
         </div>
         <div>
-          <h3 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
-            Mission Control Ready
+          <h3 className="text-lg font-editorial text-[var(--ink)]">
+            Observatory Deck Ready
           </h3>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-xs leading-relaxed">
-            Create your first resolution to unlock adaptive 3-gear burns and Time Capsule rescue letters.
+          <p className="text-xs text-[var(--ink-secondary)] mt-1 max-w-xs leading-relaxed">
+            Add your first resolution to define 3 effort gears and seal a letter for future-you.
           </p>
         </div>
         <button
           onClick={onCreateNew}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 dark:bg-amber-400 dark:hover:bg-amber-300 text-slate-950 font-semibold text-sm transition cursor-pointer"
+          className="btn-ink inline-flex items-center gap-1.5 px-4 py-2 rounded-md font-medium text-xs cursor-pointer"
         >
-          <Plus className="w-4 h-4" /> Forge Resolution
+          <Plus className="w-3.5 h-3.5" /> Add Resolution
         </button>
       </div>
     );
@@ -123,11 +136,12 @@ export default function ResolutionDeck({
   ];
 
   const isDrifting = !shielded && selected.altitude < 50;
+  const zoneColor = ZONE_COLOR_VAR[zone.key] || 'var(--ink-secondary)';
 
   return (
-    <div className="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col gap-4 lg:h-[620px] lg:overflow-y-auto shadow-lg shadow-slate-900/5 dark:shadow-none">
-      {/* Clean 2-Column Stacked Orbit Switcher (no cramped mid-word truncation) */}
-      <div className="grid grid-cols-2 gap-2">
+    <div className="surface-panel rounded-lg p-4 sm:p-5 flex flex-col gap-4 lg:h-[620px] lg:overflow-y-auto">
+      {/* Compact 2-Column Orbit Switcher */}
+      <div className="grid grid-cols-2 gap-1.5">
         {resolutions.map((res) => {
           const active = res.id === selected.id;
           const resShielded = isShielded(res, currentDay);
@@ -136,33 +150,38 @@ export default function ResolutionDeck({
             <button
               key={res.id}
               onClick={() => onSelect(res.id)}
-              className={`flex flex-col gap-1 px-3 py-2.5 rounded-xl text-left border transition cursor-pointer ${
+              className="flex flex-col gap-1 px-3 py-2 rounded-md text-left border transition cursor-pointer"
+              style={
                 active
-                  ? 'bg-slate-900/6 border-slate-900/25 text-slate-950 dark:bg-slate-800/95 dark:border-slate-500/80 dark:text-white shadow-sm'
-                  : resDrifting
-                    ? 'bg-rose-500/6 border-rose-500/25 text-slate-700 hover:border-rose-500/50 dark:text-slate-300'
-                    : 'bg-white/60 border-slate-900/10 text-slate-600 hover:border-slate-900/20 dark:bg-slate-900/55 dark:border-slate-800/90 dark:text-slate-400 dark:hover:border-slate-700'
-              }`}
+                  ? {
+                      backgroundColor: 'var(--bg-elevated)',
+                      borderColor: 'var(--ink)',
+                      color: 'var(--ink)',
+                    }
+                  : {
+                      backgroundColor: 'transparent',
+                      borderColor: resDrifting ? 'var(--alert-border)' : 'var(--border)',
+                      color: 'var(--ink-secondary)',
+                    }
+              }
             >
               <div className="flex items-center justify-between w-full">
                 <span
-                  className="h-2.5 w-2.5 rounded-full shrink-0"
-                  style={{
-                    backgroundColor: res.color,
-                    boxShadow: active ? `0 0 8px ${res.color}` : 'none',
-                  }}
+                  className="h-2 w-2 rounded-full shrink-0"
+                  style={{ backgroundColor: res.color }}
                 />
                 {resShielded ? (
-                  <Shield className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                  <Shield className="w-3 h-3" style={{ color: 'var(--cobalt)' }} />
                 ) : (
                   <span
-                    className={`text-xs font-mono-tech font-semibold ${
-                      resDrifting
-                        ? 'text-rose-600 dark:text-rose-400'
+                    className="text-[11px] font-mono-tech font-medium"
+                    style={{
+                      color: resDrifting
+                        ? 'var(--alert)'
                         : active
-                          ? 'text-slate-900 dark:text-slate-200'
-                          : 'text-slate-500'
-                    }`}
+                          ? 'var(--ink)'
+                          : 'var(--ink-muted)',
+                    }}
                   >
                     {Math.round(res.altitude)}%
                   </span>
@@ -177,21 +196,27 @@ export default function ResolutionDeck({
       </div>
 
       {/* Selected Resolution Header */}
-      <div className="flex items-start justify-between gap-3 pt-1">
+      <div
+        className="flex items-start justify-between gap-3 pt-3 border-t"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white truncate">
+          <h2 className="text-xl font-editorial leading-snug text-[var(--ink)] truncate">
             {selected.title}
           </h2>
-          <div className="flex items-center gap-2 mt-1 flex-wrap text-xs text-slate-500 dark:text-slate-400">
-            <span
-              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${zone.badge}`}
-            >
+          <div className="flex items-center gap-2 mt-1 flex-wrap text-xs text-[var(--ink-muted)]">
+            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: zoneColor }}>
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: zoneColor }}
+              />
               {zone.label}
             </span>
+            <span>·</span>
             <span>{cadence.short}</span>
             <span>·</span>
             <span className="inline-flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5" />
+              <Clock className="w-3 h-3" />
               {daysQuiet === 0
                 ? 'Today'
                 : daysQuiet === 1
@@ -202,78 +227,99 @@ export default function ResolutionDeck({
         </div>
 
         <div className="text-right shrink-0">
-          <div className="text-xl font-bold font-mono-tech text-slate-900 dark:text-white leading-tight">
+          <div className="text-xl font-medium font-mono-tech text-[var(--ink)] leading-tight">
             {Math.round(selected.altitude)}%
           </div>
-          <div className="text-xs text-slate-500">Orbit Lock</div>
+          <div className="text-[11px] text-[var(--ink-muted)]">Altitude</div>
         </div>
       </div>
 
-      {/* Orbit Lock Progress Bar + Anchor Cue */}
-      <div className="space-y-1.5">
-        <div className="h-1.5 w-full rounded-full bg-slate-900/8 dark:bg-slate-900 overflow-hidden">
+      {/* Crisp Altitude Bar + Anchor Cue */}
+      <div className="space-y-2">
+        <div
+          className="h-[3px] w-full rounded-full overflow-hidden"
+          style={{ backgroundColor: 'var(--bg-subtle)' }}
+        >
           <div
-            className="h-full rounded-full transition-all duration-500"
+            className="h-full transition-all duration-500"
             style={{
               width: `${Math.round(selected.altitude)}%`,
-              background: isDrifting
-                ? 'linear-gradient(90deg, #E11D48, #F59E0B)'
+              backgroundColor: isDrifting
+                ? 'var(--alert)'
                 : shielded
-                  ? 'linear-gradient(90deg, #0284C7, #38BDF8)'
+                  ? 'var(--cobalt)'
                   : selected.color,
             }}
           />
         </div>
         {selected.anchorCue && (
-          <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-            <Anchor className="w-3.5 h-3.5 shrink-0" />
+          <div className="flex items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
+            <Anchor className="w-3.5 h-3.5 text-[var(--ink-muted)] shrink-0" />
             <span className="truncate">{selected.anchorCue}</span>
           </div>
         )}
       </div>
 
-      {/* Active Shield Notice (compact 1-row) */}
+      {/* Active Shield Notice */}
       {shielded && (
-        <div className="rounded-xl bg-sky-500/10 border border-sky-500/25 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
+        <div
+          className="rounded-md border px-3 py-2 flex items-center justify-between gap-3 text-xs"
+          style={{
+            backgroundColor: 'var(--cobalt-soft)',
+            borderColor: 'var(--cobalt-border)',
+            color: 'var(--cobalt)',
+          }}
+        >
           <div className="flex items-center gap-2 min-w-0">
-            <Shield className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-            <span className="text-sky-900 dark:text-sky-200 truncate">
+            <Shield className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
               Shielded until {formatDayOf2027(selected.shieldUntilDay)}
             </span>
           </div>
           <button
             onClick={() => onRemoveShield(selected.id)}
-            className="font-medium text-sky-700 dark:text-sky-300 hover:underline shrink-0 cursor-pointer"
+            className="font-medium underline underline-offset-2 shrink-0 cursor-pointer"
           >
             End
           </button>
         </div>
       )}
 
-      {/* Compact Single-Line Drifting Rescue Strip (replaces bulky box + duplicate button) */}
+      {/* Drifting Notice */}
       {isDrifting && (
         <button
           onClick={() => onOpenRescue(selected.id)}
-          className="w-full rounded-xl bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition cursor-pointer"
+          className="w-full rounded-md border px-3 py-2 flex items-center justify-between gap-2 text-left transition cursor-pointer"
+          style={{
+            backgroundColor: 'var(--alert-soft)',
+            borderColor: 'var(--alert-border)',
+            color: 'var(--alert)',
+          }}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-            <span className="text-xs font-medium text-rose-900 dark:text-rose-200 truncate">
-              Drifting — open Dec 31 Rescue Letter
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span className="text-xs font-medium truncate">
+              Drifting — open Dec 31 rescue letter
             </span>
           </div>
-          <ChevronRight className="w-4 h-4 text-rose-600 dark:text-rose-300 shrink-0" />
+          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
         </button>
       )}
 
-      {/* Clean 3-Gear Thrust Selector */}
+      {/* 3-Gear Thrust Selector (Clean Unified Radio Stack) */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-          <span className="font-medium text-slate-700 dark:text-slate-300">Today’s Gear</span>
-          <span className="capitalize">{energyLevel} energy</span>
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-medium text-[var(--ink)]">Choose today’s gear</span>
+          <span className="text-[var(--ink-muted)] capitalize">{energyLevel} energy</span>
         </div>
 
-        <div className="grid grid-cols-1 gap-2">
+        <div
+          className="rounded-md border divide-y divide-[var(--border-subtle)] overflow-hidden"
+          style={{
+            borderColor: 'var(--border)',
+            backgroundColor: 'var(--bg-surface)',
+          }}
+        >
           {tiers.map((t) => {
             const Icon = t.icon;
             const isPicked = chosenTier === t.key;
@@ -285,43 +331,58 @@ export default function ResolutionDeck({
                 key={t.key}
                 type="button"
                 onClick={() => setChosenTier(t.key)}
-                className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${
-                  isPicked
-                    ? 'bg-amber-500/8 border-amber-500/60 dark:bg-slate-800/90 dark:border-amber-400/60'
-                    : 'bg-white/60 border-slate-900/10 hover:border-slate-900/20 dark:bg-slate-900/55 dark:border-slate-800/90 dark:hover:border-slate-700'
-                }`}
+                className="w-full text-left px-3 py-2.5 transition cursor-pointer"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: isPicked ? 'var(--bg-elevated)' : 'transparent',
+                }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Icon
-                      className={`w-4 h-4 shrink-0 ${
-                        t.key === 'spark'
-                          ? 'text-amber-600 dark:text-amber-300'
-                          : t.key === 'cruise'
-                            ? 'text-teal-600 dark:text-teal-300'
-                            : 'text-violet-600 dark:text-violet-300'
-                      }`}
-                    />
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {/* Crisp radio dot */}
+                    <span
+                      className="h-3.5 w-3.5 rounded-full border flex items-center justify-center shrink-0"
+                      style={{
+                        borderColor: isPicked ? 'var(--ink)' : 'var(--border-strong)',
+                      }}
+                    >
+                      {isPicked && (
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: 'var(--ink)' }}
+                        />
+                      )}
+                    </span>
+                    <Icon className="w-3.5 h-3.5 text-[var(--ink-muted)] shrink-0" />
+                    <span className="text-[13px] font-medium text-[var(--ink)]">
                       {t.title}
                     </span>
                     {isRecommended && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300 text-xs font-medium">
+                      <span
+                        className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                        style={{
+                          backgroundColor: 'var(--brass-soft)',
+                          color: 'var(--brass)',
+                        }}
+                      >
                         Suggested
                       </span>
                     )}
                     {isBurnedToday && (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 dark:text-teal-300">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Done
+                      <span
+                        className="inline-flex items-center gap-1 text-[11px] font-medium"
+                        style={{ color: 'var(--sage)' }}
+                      >
+                        <CheckCircle2 className="w-3 h-3" /> Done
                       </span>
                     )}
                   </div>
 
-                  <span className="text-xs font-mono-tech text-slate-500 dark:text-slate-400">
+                  <span className="text-[11px] font-mono-tech text-[var(--ink-muted)] shrink-0">
                     +{t.boost}%
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed pl-6">
+                <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed pl-[22px]">
                   {t.desc}
                 </p>
               </button>
@@ -330,7 +391,7 @@ export default function ResolutionDeck({
         </div>
       </div>
 
-      {/* Expandable Note Input (proportional text-sm, hidden until clicked to remove clutter) */}
+      {/* Expandable Note Input */}
       {showNoteInput && (
         <input
           autoFocus
@@ -340,27 +401,30 @@ export default function ResolutionDeck({
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleFireBurn();
           }}
-          placeholder="Add a quick reflection for your log..."
-          className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950/80 border border-slate-900/15 dark:border-slate-800 text-sm text-slate-900 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-amber-400/50"
+          placeholder="Add a brief note for your flight log..."
+          className="field-input w-full px-3 py-2 rounded-md text-sm"
         />
       )}
 
-      {/* Single Primary Action + Quiet Utility Row */}
-      <div className="space-y-2.5 pt-0.5">
+      {/* Primary Action + Quiet Utilities */}
+      <div className="space-y-2.5">
         <button
           onClick={handleFireBurn}
           disabled={alreadyAtOrAbove && !note.trim()}
-          className={`w-full min-h-[44px] py-2.5 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition cursor-pointer ${
+          className="btn-ink w-full min-h-[42px] py-2 px-4 rounded-md font-medium text-[13px] flex items-center justify-center gap-2 cursor-pointer"
+          style={
             justBurned
-              ? 'bg-teal-500 dark:bg-teal-400 text-white dark:text-slate-950'
-              : alreadyAtOrAbove && !note.trim()
-                ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
-                : 'bg-amber-500 hover:bg-amber-400 dark:bg-amber-400 dark:hover:bg-amber-300 text-slate-950 shadow-md shadow-amber-500/20'
-          }`}
+              ? {
+                  backgroundColor: 'var(--sage)',
+                  borderColor: 'var(--sage)',
+                  color: '#FAF8F2',
+                }
+              : undefined
+          }
         >
           {justBurned ? (
             <>
-              <CheckCircle2 className="w-4 h-4" /> Thrust Confirmed
+              <CheckCircle2 className="w-4 h-4" /> Thrust Logged
             </>
           ) : todayBurn && tierRank[chosenTier] > tierRank[todayBurn.type] ? (
             <>
@@ -372,36 +436,49 @@ export default function ResolutionDeck({
             </>
           ) : (
             <>
-              <Flame className="w-4 h-4" /> Fire {TIER_CONFIG[chosenTier].label} Thrust
+              <Flame className="w-4 h-4" /> Log {TIER_CONFIG[chosenTier].label}
             </>
           )}
         </button>
 
-        <div className="flex items-center justify-between text-xs pt-0.5">
+        <div className="flex items-center justify-between gap-2 text-xs pt-0.5">
           <button
             type="button"
             onClick={() => setShowNoteInput((v) => !v)}
-            className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[var(--ink-secondary)] hover:text-[var(--ink)] transition cursor-pointer"
           >
             <MessageSquarePlus className="w-3.5 h-3.5" />
-            <span>{showNoteInput ? 'Hide note' : 'Add log note'}</span>
+            <span>{showNoteInput ? 'Hide note' : 'Add note'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onOpenRescue(selected.id)}
-            className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 hover:text-amber-700 dark:hover:text-amber-300 transition cursor-pointer"
-          >
-            <MailOpen className="w-3.5 h-3.5" />
-            <span>Capsule & Triage</span>
-          </button>
+          <div className="flex items-center gap-3.5">
+            <button
+              type="button"
+              onClick={() => onOpenShare?.(selected.id)}
+              className="inline-flex items-center gap-1 text-[var(--ink-secondary)] hover:text-[var(--ink)] transition cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Share</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenRescue(selected.id)}
+              className="inline-flex items-center gap-1.5 text-[var(--ink-secondary)] hover:text-[var(--ink)] transition cursor-pointer"
+            >
+              <MailOpen className="w-3.5 h-3.5" />
+              <span>Capsule &amp; Triage</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Clean Text-Only Stats Footer (no mismatched emojis) */}
-      <div className="mt-auto pt-3 border-t border-slate-900/10 dark:border-slate-800/80 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+      {/* Clean Tabular Footer */}
+      <div
+        className="mt-auto pt-3 border-t flex items-center justify-between text-xs text-[var(--ink-muted)] tabular-nums"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
         <span>
-          <strong className="text-slate-800 dark:text-slate-200">{stats.totalBurns}</strong> total burns
+          <strong className="font-medium text-[var(--ink)]">{stats.totalBurns}</strong> burns
         </span>
         <span>
           {stats.sparks} Spark · {stats.cruises} Cruise · {stats.fulls} Full
