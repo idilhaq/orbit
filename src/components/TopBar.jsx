@@ -16,6 +16,8 @@ import {
   Calendar,
   Share2,
   Palette,
+  User,
+  Cloud,
 } from 'lucide-react';
 import { formatDayOf2027 } from '../engine/orbitEngine';
 import { AMBIENT_MOODS } from '../engine/soundEngine';
@@ -36,7 +38,10 @@ export default function TopBar({
   onChangeAmbientMood,
   onChangeAmbientVolume,
   onOpenShare,
+  onOpenAuth,
   onCreateNew,
+  user,
+  syncStatus,
   onStartFresh,
   onLoadDemo,
   onUpdateNorthStar,
@@ -484,6 +489,51 @@ export default function TopBar({
             >
               <Share2 className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Share</span>
+            </button>
+
+            {/* Account & Cloud Sync */}
+            <button
+              onClick={onOpenAuth}
+              title={
+                user
+                  ? `Synced as ${user.email}`
+                  : 'Sign in for cloud sync'
+              }
+              aria-label="Account and cloud sync"
+              className="h-8 px-2 sm:px-2.5 rounded-md border inline-flex items-center gap-1.5 text-xs font-medium transition cursor-pointer"
+              style={
+                user
+                  ? {
+                      backgroundColor:
+                        syncStatus === 'error'
+                          ? 'var(--alert-soft)'
+                          : 'var(--sage-soft)',
+                      borderColor:
+                        syncStatus === 'error'
+                          ? 'var(--alert-border)'
+                          : 'var(--sage-border)',
+                      color:
+                        syncStatus === 'error' ? 'var(--alert)' : 'var(--sage)',
+                    }
+                  : {
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--ink-secondary)',
+                    }
+              }
+            >
+              {user ? (
+                <Cloud className="w-3.5 h-3.5" />
+              ) : (
+                <User className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden xl:inline">
+                {user
+                  ? syncStatus === 'syncing'
+                    ? 'Syncing'
+                    : 'Synced'
+                  : 'Sign In'}
+              </span>
             </button>
 
             {/* New Orbit CTA (md+) */}

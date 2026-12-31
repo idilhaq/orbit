@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import TopBar from './components/TopBar';
 import MobileBottomNav from './components/MobileBottomNav';
 import OrbitalCanvas from './components/OrbitalCanvas';
@@ -8,6 +8,7 @@ import CreateResolutionModal from './components/CreateResolutionModal';
 import HorizonView from './components/HorizonView';
 import VaultView from './components/VaultView';
 import ShareModal from './components/ShareModal';
+import AuthModal from './components/AuthModal';
 import {
   STORAGE_KEY,
   LEGACY_STORAGE_KEY,
@@ -15,11 +16,21 @@ import {
   advanceSimulationDays,
   applyThrustBurn,
   clamp,
+  createClientId,
   getResolutionStats,
   isShielded,
 } from './engine/orbitEngine';
 import { createDemoState, createFreshState } from './data/presets';
 import { DEFAULT_THEME_STYLE, getThemeMeta } from './data/themes';
+import { supabase } from './lib/supabase';
+import {
+  fetchCloudState,
+  pushFullStateToCloud,
+  syncLog,
+  syncProfile,
+  syncResolution,
+  syncResolutionsBatch,
+} from './engine/cloudSync';
 import {
   playBurnSound,
   playCapsuleSound,
@@ -68,14 +79,112 @@ export default function App() {
 
   const [rescueTargetId, setRescueTargetId] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
   const [shareConfig, setShareConfig] = useState(null);
   const [burstEvent, setBurstEvent] = useState(null);
   const [toast, setToast] = useState(null);
   const [ambientPlaying, setAmbientPlaying] = useState(false);
 
+  // Supabase Auth & Cloud Sync state
+  const [user, setUser] = useState(null);
+  const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'synced' | 'error'
+  const [syncError, setSyncError] = useState(null);
+  const stateRef = useRef(state);
+  const hydratedUserIdRef = useRef(null);
+  const profileSyncTimerRef = useRef(null);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  const runCloudTask = useCallback(async (task) => {
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      const result = await task();
+      setSyncStatus('synced');
+      return result;
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncError(err?.message || 'Could not sync with Postgres.');
+      return null;
+    }
+  }, []);
+
+  const hydrateFromCloud = useCallback(
+    async (authUser) => {
+      if (!authUser || !supabase) return;
+      if (hydratedUserIdRef.current === authUser.id) return;
+      hydratedUserIdRef.current = authUser.id;
+
+      await runCloudTask(async () => {
+        const res = await fetchCloudState(authUser.id);
+        if (res.exists && res.state) {
+          setState(res.state);
+        } else {
+          // Brand-new cloud account: upload current local state cleanly with UUIDs
+          const seeded = await pushFullStateToCloud(authUser.id, stateRef.current);
+          setState(seeded);
+        }
+      });
+    },
+    [runCloudTask]
+  );
+
+  // Listen to Supabase Auth session changes
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const nextUser = data.session?.user || null;
+      setUser(nextUser);
+      if (nextUser) {
+        hydrateFromCloud(nextUser);
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextUser = session?.user || null;
+      setUser(nextUser);
+      if (nextUser) {
+        hydrateFromCloud(nextUser);
+      } else {
+        hydratedUserIdRef.current = null;
+        setSyncStatus('idle');
+        setSyncError(null);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [hydrateFromCloud]);
+
+  // Debounced sync for profile/preference edits when signed in
+  const scheduleProfileSync = useCallback(
+    (nextState) => {
+      if (!user || !supabase) return;
+      if (profileSyncTimerRef.current) {
+        clearTimeout(profileSyncTimerRef.current);
+      }
+      profileSyncTimerRef.current = setTimeout(() => {
+        runCloudTask(() => syncProfile(user.id, nextState));
+      }, 400);
+    },
+    [user, runCloudTask]
+  );
+
   // Stop ambient audio cleanly on unmount
   useEffect(() => {
-    return () => stopAmbient(true);
+    return () => {
+      stopAmbient(true);
+      if (profileSyncTimerRef.current) clearTimeout(profileSyncTimerRef.current);
+    };
   }, []);
 
   // Sync theme mode, style & browser theme-color meta tag
@@ -135,6 +244,20 @@ export default function App() {
     setState(nextState);
     playBurnSound(tier, state.soundEnabled);
 
+    if (user) {
+      const updatedRes = nextState.resolutions.find((r) => r.id === resolutionId);
+      const todayLog = nextState.logs.find(
+        (l) =>
+          l.resolutionId === resolutionId &&
+          l.day === nextState.currentDay &&
+          (l.type === 'spark' || l.type === 'cruise' || l.type === 'full')
+      );
+      runCloudTask(async () => {
+        if (updatedRes) await syncResolution(user.id, updatedRes, 'active');
+        if (todayLog) await syncLog(user.id, todayLog);
+      });
+    }
+
     if (target) {
       setBurstEvent({
         id: Date.now(),
@@ -167,12 +290,19 @@ export default function App() {
   };
 
   const handleAdvanceDays = (days) => {
-    setState((prev) => advanceSimulationDays(prev, days));
+    const nextState = advanceSimulationDays(state, days);
+    setState(nextState);
+    if (user) {
+      runCloudTask(async () => {
+        await syncProfile(user.id, nextState);
+        await syncResolutionsBatch(user.id, nextState.resolutions);
+      });
+    }
     showToast(`Fast-forwarded +${days} day${days > 1 ? 's' : ''} — gravity applied.`);
   };
 
   const handleCreateResolution = (payload) => {
-    const newId = `res-${Date.now()}`;
+    const newId = createClientId();
     const newRes = {
       id: newId,
       title: payload.title,
@@ -195,6 +325,9 @@ export default function App() {
       ...prev,
       resolutions: [...prev.resolutions, newRes],
     }));
+    if (user) {
+      runCloudTask(() => syncResolution(user.id, newRes, 'active'));
+    }
     setSelectedId(newId);
     playBurnSound('cruise', state.soundEnabled);
     showToast(`Launched "${payload.title}" into 2027 orbit!`);
@@ -202,99 +335,120 @@ export default function App() {
 
   const handleShrinkSpark = (resolutionId, newSpark) => {
     const res = state.resolutions.find((r) => r.id === resolutionId);
+    const updatedRes = res
+      ? {
+          ...res,
+          altitude: clamp(Math.round(res.altitude + 10), 8, 100),
+          tiers: { ...res.tiers, spark: newSpark },
+        }
+      : null;
+    const newLog = {
+      id: createClientId(),
+      resolutionId,
+      resolutionTitle: res?.title || 'Orbit',
+      color: res?.color || '#2E8B7D',
+      day: state.currentDay,
+      type: 'recalibrate',
+      note: `Shrank 2-min Spark to: "${newSpark}"`,
+      altitudeAfter: clamp(Math.round((res?.altitude || 30) + 10), 8, 100),
+    };
+
     setState((prev) => ({
       ...prev,
       resolutions: prev.resolutions.map((r) =>
-        r.id === resolutionId
-          ? {
-              ...r,
-              altitude: clamp(Math.round(r.altitude + 10), 8, 100),
-              tiers: { ...r.tiers, spark: newSpark },
-            }
-          : r
+        r.id === resolutionId && updatedRes ? updatedRes : r
       ),
-      logs: [
-        {
-          id: `log-${Date.now()}`,
-          resolutionId,
-          resolutionTitle: res?.title || 'Orbit',
-          color: res?.color || '#2E8B7D',
-          day: prev.currentDay,
-          type: 'recalibrate',
-          note: `Shrank 2-min Spark to: "${newSpark}"`,
-          altitudeAfter: clamp(Math.round((res?.altitude || 30) + 10), 8, 100),
-        },
-        ...prev.logs,
-      ],
+      logs: [newLog, ...prev.logs],
     }));
+    if (user && updatedRes) {
+      runCloudTask(async () => {
+        await syncResolution(user.id, updatedRes, 'active');
+        await syncLog(user.id, newLog);
+      });
+    }
     playBurnSound('spark', state.soundEnabled);
     showToast('Spark shrunk & orbit stabilized (+10%).');
   };
 
   const handleUpdateCue = (resolutionId, newCue) => {
     const res = state.resolutions.find((r) => r.id === resolutionId);
+    const updatedRes = res ? { ...res, anchorCue: newCue } : null;
+    const newLog = {
+      id: createClientId(),
+      resolutionId,
+      resolutionTitle: res?.title || 'Orbit',
+      color: res?.color || '#2E8B7D',
+      day: state.currentDay,
+      type: 'recalibrate',
+      note: `Updated Anchor Cue: "${newCue}"`,
+      altitudeAfter: res?.altitude,
+    };
+
     setState((prev) => ({
       ...prev,
       resolutions: prev.resolutions.map((r) =>
-        r.id === resolutionId ? { ...r, anchorCue: newCue } : r
+        r.id === resolutionId && updatedRes ? updatedRes : r
       ),
-      logs: [
-        {
-          id: `log-${Date.now()}`,
-          resolutionId,
-          resolutionTitle: res?.title || 'Orbit',
-          color: res?.color || '#2E8B7D',
-          day: prev.currentDay,
-          type: 'recalibrate',
-          note: `Updated Anchor Cue: "${newCue}"`,
-          altitudeAfter: res?.altitude,
-        },
-        ...prev.logs,
-      ],
+      logs: [newLog, ...prev.logs],
     }));
+    if (user && updatedRes) {
+      runCloudTask(async () => {
+        await syncResolution(user.id, updatedRes, 'active');
+        await syncLog(user.id, newLog);
+      });
+    }
     showToast('New Anchor Cue locked in.');
   };
 
   const handleActivateShield = (resolutionId, days, reason) => {
     const res = state.resolutions.find((r) => r.id === resolutionId);
+    const updatedRes = res
+      ? {
+          ...res,
+          shieldUntilDay: state.currentDay + days,
+          shieldReason: reason || `Paused decay for ${days} days`,
+        }
+      : null;
+    const newLog = {
+      id: createClientId(),
+      resolutionId,
+      resolutionTitle: res?.title || 'Orbit',
+      color: res?.color || '#3C7294',
+      day: state.currentDay,
+      type: 'shield',
+      note: `Engaged ${days}-day Orbit Shield${reason ? `: ${reason}` : ''}`,
+      altitudeAfter: res?.altitude,
+    };
+
     setState((prev) => ({
       ...prev,
       resolutions: prev.resolutions.map((r) =>
-        r.id === resolutionId
-          ? {
-              ...r,
-              shieldUntilDay: prev.currentDay + days,
-              shieldReason: reason || `Paused decay for ${days} days`,
-            }
-          : r
+        r.id === resolutionId && updatedRes ? updatedRes : r
       ),
-      logs: [
-        {
-          id: `log-${Date.now()}`,
-          resolutionId,
-          resolutionTitle: res?.title || 'Orbit',
-          color: res?.color || '#3C7294',
-          day: prev.currentDay,
-          type: 'shield',
-          note: `Engaged ${days}-day Orbit Shield${reason ? `: ${reason}` : ''}`,
-          altitudeAfter: res?.altitude,
-        },
-        ...prev.logs,
-      ],
+      logs: [newLog, ...prev.logs],
     }));
+    if (user && updatedRes) {
+      runCloudTask(async () => {
+        await syncResolution(user.id, updatedRes, 'active');
+        await syncLog(user.id, newLog);
+      });
+    }
     playShieldSound(state.soundEnabled);
     showToast(`Orbit Shield active for ${days} days — guilt-free.`);
   };
 
   const handleRemoveShield = (resolutionId) => {
+    const res = state.resolutions.find((r) => r.id === resolutionId);
+    const updatedRes = res ? { ...res, shieldUntilDay: null, shieldReason: null } : null;
     setState((prev) => ({
       ...prev,
       resolutions: prev.resolutions.map((r) =>
-        r.id === resolutionId
-          ? { ...r, shieldUntilDay: null, shieldReason: null }
-          : r
+        r.id === resolutionId && updatedRes ? updatedRes : r
       ),
     }));
+    if (user && updatedRes) {
+      runCloudTask(() => syncResolution(user.id, updatedRes, 'active'));
+    }
     showToast('Orbit Shield disengaged.');
   };
 
@@ -302,20 +456,21 @@ export default function App() {
     const target = state.resolutions.find((r) => r.id === resolutionId);
     if (!target) return;
     const stats = getResolutionStats(resolutionId, state.logs);
+    const retiredItem = {
+      ...target,
+      retiredDay: state.currentDay,
+      lessonLearned,
+      totalBurns: stats.totalBurns,
+    };
 
     setState((prev) => ({
       ...prev,
       resolutions: prev.resolutions.filter((r) => r.id !== resolutionId),
-      retired: [
-        {
-          ...target,
-          retiredDay: prev.currentDay,
-          lessonLearned,
-          totalBurns: stats.totalBurns,
-        },
-        ...prev.retired,
-      ],
+      retired: [retiredItem, ...prev.retired],
     }));
+    if (user) {
+      runCloudTask(() => syncResolution(user.id, retiredItem, 'retired'));
+    }
     showToast(`"${target.title}" retired with honor to your Vault.`);
   };
 
@@ -339,6 +494,9 @@ export default function App() {
       retired: prev.retired.filter((r) => r.id !== retiredId),
       resolutions: [...prev.resolutions, restored],
     }));
+    if (user) {
+      runCloudTask(() => syncResolution(user.id, restored, 'active'));
+    }
     setSelectedId(restored.id);
     setActiveView('observatory');
     showToast(`Re-launched "${restored.title}" into orbit!`);
@@ -347,6 +505,9 @@ export default function App() {
   const handleStartFresh = () => {
     const fresh = { ...createFreshState(), theme: activeTheme, themeStyle: activeStyle };
     setState(fresh);
+    if (user) {
+      runCloudTask(() => pushFullStateToCloud(user.id, fresh));
+    }
     setSelectedId(null);
     setActiveView('observatory');
     setShowCreateModal(true);
@@ -354,27 +515,54 @@ export default function App() {
 
   const handleLoadDemo = () => {
     const demo = { ...createDemoState(), theme: activeTheme, themeStyle: activeStyle };
-    setState(demo);
-    setSelectedId('res-read');
+    if (user) {
+      runCloudTask(async () => {
+        const synced = await pushFullStateToCloud(user.id, demo);
+        setState(synced);
+        setSelectedId(synced.resolutions[2]?.id || synced.resolutions[0]?.id || null);
+      });
+    } else {
+      setState(demo);
+      setSelectedId('res-read');
+    }
     setActiveView('observatory');
     showToast('Loaded Jan 14 ("Quitter’s Day") interactive demo.');
   };
 
   const handleToggleTheme = () => {
-    setState((prev) => ({
-      ...prev,
-      theme: (prev.theme || 'light') === 'dark' ? 'light' : 'dark',
-    }));
+    const nextTheme = activeTheme === 'dark' ? 'light' : 'dark';
+    const nextState = { ...state, theme: nextTheme };
+    setState(nextState);
+    scheduleProfileSync(nextState);
   };
 
   const handleChangeThemeMode = (mode) => {
-    setState((prev) => ({ ...prev, theme: mode }));
+    const nextState = { ...state, theme: mode };
+    setState(nextState);
+    scheduleProfileSync(nextState);
   };
 
   const handleChangeThemeStyle = (themeStyle) => {
     const meta = getThemeMeta(themeStyle);
-    setState((prev) => ({ ...prev, themeStyle }));
+    const nextState = { ...state, themeStyle };
+    setState(nextState);
+    scheduleProfileSync(nextState);
     showToast(`Theme switched to ${meta.name}.`);
+  };
+
+  const handleForceSync = async () => {
+    if (!user || !supabase) return;
+    await runCloudTask(async () => {
+      const synced = await pushFullStateToCloud(user.id, stateRef.current);
+      setState(synced);
+    });
+    showToast('Synced with Supabase Postgres.');
+  };
+
+  const handleSignOut = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    showToast('Signed out — local mode active.');
   };
 
   const handleToggleAmbient = () => {
@@ -393,7 +581,9 @@ export default function App() {
 
   const handleChangeAmbientMood = (mood) => {
     const vol = typeof state.ambientVolume === 'number' ? state.ambientVolume : 0.55;
-    setState((prev) => ({ ...prev, ambientMood: mood }));
+    const nextState = { ...state, ambientMood: mood };
+    setState(nextState);
+    scheduleProfileSync(nextState);
     // Start or crossfade immediately into the selected soundscape
     const started = startAmbient(mood, vol);
     if (started) {
@@ -402,7 +592,9 @@ export default function App() {
   };
 
   const handleChangeAmbientVolume = (vol) => {
-    setState((prev) => ({ ...prev, ambientVolume: vol }));
+    const nextState = { ...state, ambientVolume: vol };
+    setState(nextState);
+    scheduleProfileSync(nextState);
     setAmbientVolume(vol);
   };
 
@@ -418,13 +610,17 @@ export default function App() {
         ambientPlaying={ambientPlaying}
         activeView={activeView}
         onChangeView={setActiveView}
-        onChangeEnergy={(energyLevel) =>
-          setState((prev) => ({ ...prev, energyLevel }))
-        }
+        onChangeEnergy={(energyLevel) => {
+          const nextState = { ...state, energyLevel };
+          setState(nextState);
+          scheduleProfileSync(nextState);
+        }}
         onAdvanceDays={handleAdvanceDays}
-        onToggleSound={() =>
-          setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
-        }
+        onToggleSound={() => {
+          const nextState = { ...state, soundEnabled: !state.soundEnabled };
+          setState(nextState);
+          scheduleProfileSync(nextState);
+        }}
         onToggleTheme={handleToggleTheme}
         onChangeThemeMode={handleChangeThemeMode}
         onChangeThemeStyle={handleChangeThemeStyle}
@@ -432,12 +628,17 @@ export default function App() {
         onChangeAmbientMood={handleChangeAmbientMood}
         onChangeAmbientVolume={handleChangeAmbientVolume}
         onOpenShare={() => openShareStudio('observatory', selectedId)}
+        onOpenAuth={() => setShowAuthModal(true)}
         onCreateNew={() => setShowCreateModal(true)}
+        user={user}
+        syncStatus={syncStatus}
         onStartFresh={handleStartFresh}
         onLoadDemo={handleLoadDemo}
-        onUpdateNorthStar={(northStar) =>
-          setState((prev) => ({ ...prev, northStar }))
-        }
+        onUpdateNorthStar={(northStar) => {
+          const nextState = { ...state, northStar };
+          setState(nextState);
+          scheduleProfileSync(nextState);
+        }}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-24 md:pb-8">
@@ -490,7 +691,14 @@ export default function App() {
             state={state}
             onRestoreRetired={handleRestoreRetired}
             onImportState={(imported) => {
-              setState(imported);
+              if (user) {
+                runCloudTask(async () => {
+                  const synced = await pushFullStateToCloud(user.id, imported);
+                  setState(synced);
+                });
+              } else {
+                setState(imported);
+              }
               showToast('Imported 2027 Orbit backup successfully.');
             }}
           />
@@ -515,6 +723,19 @@ export default function App() {
         <CreateResolutionModal
           onClose={() => setShowCreateModal(false)}
           onCreate={handleCreateResolution}
+        />
+      )}
+
+      {showAuthModal && (
+        <AuthModal
+          user={user}
+          syncStatus={syncStatus}
+          syncError={syncError}
+          resolutionsCount={state.resolutions.length}
+          onClose={() => setShowAuthModal(false)}
+          onForceSync={handleForceSync}
+          onSignOut={handleSignOut}
+          onNotify={(msg) => showToast(msg)}
         />
       )}
 

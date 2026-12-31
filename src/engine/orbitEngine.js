@@ -75,6 +75,17 @@ export const TIER_CONFIG = {
   },
 };
 
+export function createClientId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 export function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
 }
@@ -241,7 +252,7 @@ export function applyThrustBurn(state, resolutionId, tier, note = '') {
     );
   } else if (!existingTodayLog) {
     nextLogs.unshift({
-      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: createClientId(),
       resolutionId,
       resolutionTitle: res.title,
       color: res.color,
