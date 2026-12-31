@@ -1,0 +1,22 @@
+{
+  "name": "orbit",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "lucide-react": "0.546.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.1.14",
+    "@vitejs/plugin-react": "5.2.0",
+    "tailwindcss": "4.1.14",
+    "vite": "7.3.3"
+  }
+}

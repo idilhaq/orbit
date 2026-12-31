@@ -1,0 +1,164 @@
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-app: #060913;
+  --bg-header: rgba(6, 9, 19, 0.88);
+  --bg-panel-top: rgba(16, 23, 42, 0.84);
+  --bg-panel-bottom: rgba(10, 15, 29, 0.94);
+  --bg-card: rgba(15, 23, 42, 0.6);
+  --bg-input: rgba(2, 6, 23, 0.85);
+  --border-panel: rgba(148, 163, 184, 0.16);
+  --border-card: rgba(148, 163, 184, 0.14);
+  --text-main: #f1f5f9;
+  --capsule-bg-1: rgba(245, 185, 66, 0.12);
+  --capsule-bg-2: rgba(28, 25, 23, 0.95);
+  --capsule-bg-3: rgba(17, 20, 31, 0.98);
+  --capsule-border: rgba(245, 185, 66, 0.3);
+  --capsule-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(253, 230, 138, 0.15);
+  --scroll-track: rgba(15, 23, 42, 0.4);
+  --scroll-thumb: rgba(148, 163, 184, 0.25);
+  --scroll-thumb-hover: rgba(148, 163, 184, 0.45);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-app: #f4f1ea;
+  --bg-header: rgba(248, 246, 240, 0.9);
+  --bg-panel-top: rgba(255, 255, 255, 0.94);
+  --bg-panel-bottom: rgba(250, 248, 244, 0.97);
+  --bg-card: rgba(248, 246, 241, 0.85);
+  --bg-input: #ffffff;
+  --border-panel: rgba(15, 23, 42, 0.11);
+  --border-card: rgba(15, 23, 42, 0.09);
+  --text-main: #0f172a;
+  --capsule-bg-1: rgba(217, 119, 6, 0.1);
+  --capsule-bg-2: #fffdf8;
+  --capsule-bg-3: #f9f3e4;
+  --capsule-border: rgba(180, 83, 9, 0.28);
+  --capsule-shadow: 0 20px 45px -18px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --scroll-track: rgba(15, 23, 42, 0.05);
+  --scroll-thumb: rgba(15, 23, 42, 0.18);
+  --scroll-thumb-hover: rgba(15, 23, 42, 0.32);
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--bg-app);
+    color: var(--text-main);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    overflow-x: hidden;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+}
+
+.font-editorial {
+  font-family: 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+}
+
+.font-mono-tech {
+  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scroll-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
+
+/* Atmospheric glass panel */
+.glass-panel {
+  background: linear-gradient(180deg, var(--bg-panel-top) 0%, var(--bg-panel-bottom) 100%);
+  border: 1px solid var(--border-panel);
+  backdrop-filter: blur(16px);
+}
+
+.glass-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+}
+
+/* Parchment / Letter from Past-You styling */
+.capsule-letter {
+  background: radial-gradient(circle at top right, var(--capsule-bg-1), transparent 55%),
+              linear-gradient(165deg, var(--capsule-bg-2) 0%, var(--capsule-bg-3) 100%);
+  border: 1px solid var(--capsule-border);
+  box-shadow: var(--capsule-shadow);
+}
+
+@keyframes gentlePulse {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+.animate-gentle-pulse {
+  animation: gentlePulse 3s ease-in-out infinite;
+}
+
+@keyframes soundBar {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.sound-bar-1 {
+  animation: soundBar 1.1s ease-in-out infinite;
+}
+.sound-bar-2 {
+  animation: soundBar 0.85s ease-in-out 0.2s infinite;
+}
+.sound-bar-3 {
+  animation: soundBar 1.3s ease-in-out 0.35s infinite;
+}
+
+/* Hide scrollbars cleanly for horizontal pill rails on mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Prevent double-tap zoom delay on interactive elements */
+button,
+input,
+textarea {
+  touch-action: manipulation;
+}
