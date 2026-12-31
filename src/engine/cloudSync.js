@@ -333,3 +333,13 @@ export async function syncLog(userId, log) {
     .upsert(logToRow(userId, log), { onConflict: 'id' });
   if (error) throw error;
 }
+
+export async function deleteResolutionFromCloud(userId, resolutionId) {
+  if (!supabase || !userId || !isUuid(resolutionId)) return;
+  const { error } = await supabase
+    .from('orbit_resolutions')
+    .delete()
+    .eq('id', resolutionId)
+    .eq('user_id', userId);
+  if (error) throw error;
+}

@@ -14,6 +14,7 @@ import {
   ChevronRight,
   MessageSquarePlus,
   Share2,
+  Pencil,
 } from 'lucide-react';
 import {
   CADENCE_CONFIG,
@@ -49,6 +50,7 @@ export default function ResolutionDeck({
   logs,
   onBurn,
   onOpenRescue,
+  onOpenEdit,
   onOpenShare,
   onRemoveShield,
   onCreateNew,
@@ -201,9 +203,22 @@ export default function ResolutionDeck({
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div className="min-w-0">
-          <h2 className="text-xl font-editorial leading-snug text-[var(--ink)] truncate">
-            {selected.title}
-          </h2>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h2 className="text-xl font-editorial leading-snug text-[var(--ink)] truncate">
+              {selected.title}
+            </h2>
+            {onOpenEdit && (
+              <button
+                type="button"
+                onClick={() => onOpenEdit(selected.id)}
+                title="Edit or delete this orbit"
+                aria-label={`Edit ${selected.title}`}
+                className="p-1 rounded text-[var(--ink-muted)] hover:text-[var(--ink)] transition shrink-0 cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
           <div className="flex items-center gap-2 mt-1 flex-wrap text-xs text-[var(--ink-muted)]">
             <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: zoneColor }}>
               <span

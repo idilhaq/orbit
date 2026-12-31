@@ -1,17 +1,22 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Download,
   Upload,
   RotateCcw,
+  Trash2,
+  Pencil,
 } from 'lucide-react';
 import { formatDayOf2027 } from '../engine/orbitEngine';
 
 export default function VaultView({
   state,
   onRestoreRetired,
+  onEditActive,
+  onDeleteResolution,
   onImportState,
 }) {
   const fileInputRef = useRef(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], {
@@ -105,9 +110,22 @@ export default function VaultView({
                       {res.title}
                     </h3>
                   </div>
-                  <span className="text-[11px] font-mono-tech text-[var(--ink-muted)] shrink-0">
-                    {res.timeCapsule?.sealedDate || 'Dec 31, 2026'}
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[11px] font-mono-tech text-[var(--ink-muted)]">
+                      {res.timeCapsule?.sealedDate || 'Dec 31, 2026'}
+                    </span>
+                    {onEditActive && (
+                      <button
+                        type="button"
+                        onClick={() => onEditActive(res.id)}
+                        title="Edit orbit & capsule"
+                        aria-label={`Edit ${res.title}`}
+                        className="p-1 rounded text-[var(--ink-muted)] hover:text-[var(--ink)] transition cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <p className="text-[17px] font-editorial italic text-[var(--ink)] leading-relaxed">
@@ -191,12 +209,46 @@ export default function VaultView({
                   <span className="text-xs font-mono-tech text-[var(--ink-muted)]">
                     {item.totalBurns || 0} burns logged
                   </span>
-                  <button
-                    onClick={() => onRestoreRetired(item.id)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink)] hover:underline underline-offset-2 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" /> Re-launch Orbit
-                  </button>
+                  <div className="flex items-center gap-3">
+                    {onDeleteResolution &&
+                      (confirmDeleteId === item.id ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteResolution(item.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="text-xs font-medium underline underline-offset-2 cursor-pointer"
+                            style={{ color: 'var(--alert)' }}
+                          >
+                            Confirm delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="text-xs text-[var(--ink-muted)] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(item.id)}
+                          className="inline-flex items-center gap-1 text-xs text-[var(--ink-muted)] hover:text-[var(--alert)] transition cursor-pointer"
+                          title="Delete permanently"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
+                        </button>
+                      ))}
+                    <button
+                      onClick={() => onRestoreRetired(item.id)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink)] hover:underline underline-offset-2 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Re-launch Orbit
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}

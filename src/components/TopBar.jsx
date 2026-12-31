@@ -31,7 +31,6 @@ export default function TopBar({
   onChangeEnergy,
   onAdvanceDays,
   onToggleSound,
-  onToggleTheme,
   onChangeThemeMode,
   onChangeThemeStyle,
   onToggleAmbient,
@@ -42,7 +41,8 @@ export default function TopBar({
   onCreateNew,
   user,
   syncStatus,
-  onStartFresh,
+  hasDemo,
+  onRemoveDemo,
   onLoadDemo,
   onUpdateNorthStar,
 }) {
@@ -327,16 +327,6 @@ export default function TopBar({
               )}
             </div>
 
-            {/* Quick Light/Dark Toggle */}
-            <button
-              onClick={onToggleTheme}
-              title={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
-              aria-label="Toggle light or dark mode"
-              className="btn-ghost h-8 w-8 rounded-md flex items-center justify-center cursor-pointer"
-            >
-              {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            </button>
-
             {/* Audio Mixer */}
             <div ref={audioMenuRef} className="sm:relative">
               <button
@@ -615,13 +605,13 @@ export default function TopBar({
                 </button>
               </div>
 
-              {state.isDemo ? (
+              {hasDemo ? (
                 <button
-                  onClick={onStartFresh}
+                  onClick={onRemoveDemo}
                   className="btn-ghost px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer"
-                  style={{ color: 'var(--sage)', borderColor: 'var(--sage-border)' }}
+                  style={{ color: 'var(--alert)', borderColor: 'var(--alert-border)' }}
                 >
-                  Start My 2027
+                  Clear Demo Data
                 </button>
               ) : (
                 <button
@@ -672,15 +662,16 @@ export default function TopBar({
                   </button>
                 </div>
                 <div className="pt-2.5 border-t" style={{ borderColor: 'var(--border)' }}>
-                  {state.isDemo ? (
+                  {hasDemo ? (
                     <button
                       onClick={() => {
                         setDayMenuOpen(false);
-                        onStartFresh();
+                        onRemoveDemo();
                       }}
-                      className="btn-ink w-full py-2 rounded-md text-xs font-medium cursor-pointer"
+                      className="btn-ghost w-full py-2 rounded-md text-xs font-medium cursor-pointer"
+                      style={{ color: 'var(--alert)', borderColor: 'var(--alert-border)' }}
                     >
-                      Start My Real 2027
+                      Remove Demo Data
                     </button>
                   ) : (
                     <button
@@ -690,7 +681,7 @@ export default function TopBar({
                       }}
                       className="btn-ghost w-full py-2 rounded-md text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <RotateCcw className="w-3.5 h-3.5" /> Reload Demo
+                      <RotateCcw className="w-3.5 h-3.5" /> Load Sample Demo
                     </button>
                   )}
                 </div>

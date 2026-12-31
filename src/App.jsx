@@ -5,6 +5,7 @@ import OrbitalCanvas from './components/OrbitalCanvas';
 import ResolutionDeck from './components/ResolutionDeck';
 import RescueModal from './components/RescueModal';
 import CreateResolutionModal from './components/CreateResolutionModal';
+import EditResolutionModal from './components/EditResolutionModal';
 import HorizonView from './components/HorizonView';
 import VaultView from './components/VaultView';
 import ShareModal from './components/ShareModal';
@@ -20,10 +21,15 @@ import {
   getResolutionStats,
   isShielded,
 } from './engine/orbitEngine';
-import { createDemoState, createFreshState } from './data/presets';
+import {
+  createDemoState,
+  hasDemoData,
+  removeDemoData,
+} from './data/presets';
 import { DEFAULT_THEME_STYLE, getThemeMeta } from './data/themes';
 import { supabase } from './lib/supabase';
 import {
+  deleteResolutionFromCloud,
   fetchCloudState,
   pushFullStateToCloud,
   syncLog,
@@ -78,6 +84,7 @@ export default function App() {
   });
 
   const [rescueTargetId, setRescueTargetId] = useState(null);
+  const [editTargetId, setEditTargetId] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [shareConfig, setShareConfig] = useState(null);
@@ -302,6 +309,7 @@ export default function App() {
   };
 
   const handleCreateResolution = (payload) => {
+    const baseState = payload.clearDemo ? removeDemoData(state) : state;
     const newId = createClientId();
     const newRes = {
       id: newId,
@@ -315,22 +323,83 @@ export default function App() {
       timeCapsule: payload.timeCapsule,
       shieldUntilDay: null,
       shieldReason: null,
-      lastBurnDay: state.currentDay,
+      lastBurnDay: baseState.currentDay,
       orbitAngle: Math.random() * Math.PI * 2,
       orbitSpeed: 0.14 + Math.random() * 0.08,
-      createdDay: state.currentDay,
+      createdDay: baseState.currentDay,
+    };
+
+    const nextState = {
+      ...baseState,
+      isDemo: false,
+      resolutions: [...baseState.resolutions, newRes],
+    };
+
+    setState(nextState);
+    if (user) {
+      if (payload.clearDemo) {
+        runCloudTask(async () => {
+          const synced = await pushFullStateToCloud(user.id, nextState);
+          setState(synced);
+        });
+      } else {
+        runCloudTask(() => syncResolution(user.id, newRes, 'active'));
+      }
+    }
+    setSelectedId(newId);
+    playBurnSound('cruise', state.soundEnabled);
+    showToast(
+      payload.clearDemo
+        ? `Demo cleared — launched "${payload.title}" into orbit!`
+        : `Launched "${payload.title}" into 2027 orbit!`
+    );
+  };
+
+  const handleUpdateResolution = (resolutionId, updates) => {
+    const existing = state.resolutions.find((r) => r.id === resolutionId);
+    if (!existing) return;
+    const updatedRes = {
+      ...existing,
+      ...updates,
+      tiers: { ...existing.tiers, ...updates.tiers },
+      timeCapsule: { ...existing.timeCapsule, ...updates.timeCapsule },
     };
 
     setState((prev) => ({
       ...prev,
-      resolutions: [...prev.resolutions, newRes],
+      resolutions: prev.resolutions.map((r) =>
+        r.id === resolutionId ? updatedRes : r
+      ),
+      logs: prev.logs.map((l) =>
+        l.resolutionId === resolutionId
+          ? { ...l, resolutionTitle: updatedRes.title, color: updatedRes.color }
+          : l
+      ),
     }));
     if (user) {
-      runCloudTask(() => syncResolution(user.id, newRes, 'active'));
+      runCloudTask(() => syncResolution(user.id, updatedRes, 'active'));
     }
-    setSelectedId(newId);
-    playBurnSound('cruise', state.soundEnabled);
-    showToast(`Launched "${payload.title}" into 2027 orbit!`);
+    showToast(`Updated "${updatedRes.title}".`);
+  };
+
+  const handleDeleteResolution = (resolutionId) => {
+    const activeTarget = state.resolutions.find((r) => r.id === resolutionId);
+    const retiredTarget = state.retired.find((r) => r.id === resolutionId);
+    const title = activeTarget?.title || retiredTarget?.title || 'Orbit';
+
+    setState((prev) => ({
+      ...prev,
+      resolutions: prev.resolutions.filter((r) => r.id !== resolutionId),
+      retired: prev.retired.filter((r) => r.id !== resolutionId),
+    }));
+    if (selectedId === resolutionId) {
+      const remaining = state.resolutions.filter((r) => r.id !== resolutionId);
+      setSelectedId(remaining[0]?.id || null);
+    }
+    if (user) {
+      runCloudTask(() => deleteResolutionFromCloud(user.id, resolutionId));
+    }
+    showToast(`Deleted "${title}".`);
   };
 
   const handleShrinkSpark = (resolutionId, newSpark) => {
@@ -502,15 +571,22 @@ export default function App() {
     showToast(`Re-launched "${restored.title}" into orbit!`);
   };
 
-  const handleStartFresh = () => {
-    const fresh = { ...createFreshState(), theme: activeTheme, themeStyle: activeStyle };
-    setState(fresh);
+  const handleRemoveDemoData = () => {
+    const cleaned = removeDemoData(state);
+    setState(cleaned);
+    setSelectedId(cleaned.resolutions[0]?.id || null);
     if (user) {
-      runCloudTask(() => pushFullStateToCloud(user.id, fresh));
+      runCloudTask(async () => {
+        const synced = await pushFullStateToCloud(user.id, cleaned);
+        setState(synced);
+      });
     }
-    setSelectedId(null);
     setActiveView('observatory');
-    setShowCreateModal(true);
+    showToast(
+      cleaned.resolutions.length > 0
+        ? 'Sample demo orbits removed — your custom orbits were kept.'
+        : 'Demo data cleared — ready for your first orbit.'
+    );
   };
 
   const handleLoadDemo = () => {
@@ -527,13 +603,6 @@ export default function App() {
     }
     setActiveView('observatory');
     showToast('Loaded Jan 14 ("Quitter’s Day") interactive demo.');
-  };
-
-  const handleToggleTheme = () => {
-    const nextTheme = activeTheme === 'dark' ? 'light' : 'dark';
-    const nextState = { ...state, theme: nextTheme };
-    setState(nextState);
-    scheduleProfileSync(nextState);
   };
 
   const handleChangeThemeMode = (mode) => {
@@ -598,7 +667,9 @@ export default function App() {
     setAmbientVolume(vol);
   };
 
+  const demoPresent = hasDemoData(state);
   const rescueTarget = state.resolutions.find((r) => r.id === rescueTargetId) || null;
+  const editTarget = state.resolutions.find((r) => r.id === editTargetId) || null;
   const driftingCount = state.resolutions.filter(
     (r) => !isShielded(r, state.currentDay) && r.altitude < 50
   ).length;
@@ -621,7 +692,6 @@ export default function App() {
           setState(nextState);
           scheduleProfileSync(nextState);
         }}
-        onToggleTheme={handleToggleTheme}
         onChangeThemeMode={handleChangeThemeMode}
         onChangeThemeStyle={handleChangeThemeStyle}
         onToggleAmbient={handleToggleAmbient}
@@ -632,7 +702,8 @@ export default function App() {
         onCreateNew={() => setShowCreateModal(true)}
         user={user}
         syncStatus={syncStatus}
-        onStartFresh={handleStartFresh}
+        hasDemo={demoPresent}
+        onRemoveDemo={handleRemoveDemoData}
         onLoadDemo={handleLoadDemo}
         onUpdateNorthStar={(northStar) => {
           const nextState = { ...state, northStar };
@@ -642,6 +713,31 @@ export default function App() {
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-24 md:pb-8">
+        {demoPresent && (
+          <div className="surface-inset mb-4 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-[var(--ink-secondary)]">
+              Sample demo data is loaded so you can explore Orbit.
+            </span>
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(true)}
+                className="font-medium text-[var(--ink)] underline underline-offset-2 cursor-pointer"
+              >
+                Add your orbit
+              </button>
+              <button
+                type="button"
+                onClick={handleRemoveDemoData}
+                className="font-medium cursor-pointer"
+                style={{ color: 'var(--alert)' }}
+              >
+                Remove demo data
+              </button>
+            </div>
+          </div>
+        )}
+
         {activeView === 'observatory' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
             <div className="lg:col-span-7 xl:col-span-8">
@@ -671,6 +767,7 @@ export default function App() {
                   setRescueTargetId(id);
                   playCapsuleSound(state.soundEnabled);
                 }}
+                onOpenEdit={(id) => setEditTargetId(id)}
                 onOpenShare={(id) => openShareStudio('spotlight', id)}
                 onRemoveShield={handleRemoveShield}
                 onCreateNew={() => setShowCreateModal(true)}
@@ -690,6 +787,8 @@ export default function App() {
           <VaultView
             state={state}
             onRestoreRetired={handleRestoreRetired}
+            onEditActive={(id) => setEditTargetId(id)}
+            onDeleteResolution={handleDeleteResolution}
             onImportState={(imported) => {
               if (user) {
                 runCloudTask(async () => {
@@ -721,8 +820,22 @@ export default function App() {
 
       {showCreateModal && (
         <CreateResolutionModal
+          hasDemo={demoPresent}
           onClose={() => setShowCreateModal(false)}
           onCreate={handleCreateResolution}
+        />
+      )}
+
+      {editTarget && (
+        <EditResolutionModal
+          resolution={editTarget}
+          onClose={() => setEditTargetId(null)}
+          onSave={handleUpdateResolution}
+          onDelete={handleDeleteResolution}
+          onOpenTriage={(id) => {
+            setRescueTargetId(id);
+            playCapsuleSound(state.soundEnabled);
+          }}
         />
       )}
 

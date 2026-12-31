@@ -319,3 +319,64 @@ export function createFreshState() {
     logs: [],
   };
 }
+
+const DEMO_SAMPLE_IDS = new Set(['res-move', 'res-ship', 'res-read', 'res-sleep']);
+const DEMO_SAMPLE_TITLES = new Set([
+  'Move Every Morning',
+  'Build & Ship Side Projects',
+  'Read 20 Books in 2027',
+  'Lights Out by 11 PM',
+]);
+const DEMO_NORTH_STAR = 'Become someone who creates, moves & stays curious';
+
+export function isDemoResolution(res) {
+  if (!res) return false;
+  return (
+    DEMO_SAMPLE_IDS.has(res.id) ||
+    (DEMO_SAMPLE_TITLES.has(res.title) && res.category !== 'custom')
+  );
+}
+
+export function hasDemoData(state) {
+  if (!state) return false;
+  return Boolean(
+    state.isDemo ||
+      (state.resolutions || []).some(isDemoResolution) ||
+      (state.retired || []).some(isDemoResolution)
+  );
+}
+
+/**
+ * Removes sample demo resolutions & seed logs while preserving any custom
+ * orbits the user may have already created.
+ */
+export function removeDemoData(state) {
+  const demoIds = new Set();
+  (state.resolutions || []).forEach((r) => {
+    if (isDemoResolution(r)) demoIds.add(r.id);
+  });
+  (state.retired || []).forEach((r) => {
+    if (isDemoResolution(r)) demoIds.add(r.id);
+  });
+
+  const keptResolutions = (state.resolutions || []).filter((r) => !demoIds.has(r.id));
+  const keptRetired = (state.retired || []).filter((r) => !demoIds.has(r.id));
+  const keptLogs = (state.logs || []).filter(
+    (l) => !demoIds.has(l.resolutionId) && !String(l.id || '').startsWith('seed-')
+  );
+
+  const hasCustomData = keptResolutions.length > 0 || keptRetired.length > 0;
+
+  return {
+    ...state,
+    isDemo: false,
+    currentDay: hasCustomData ? state.currentDay : 1,
+    northStar:
+      !hasCustomData && state.northStar === DEMO_NORTH_STAR
+        ? 'My 2027 North Star — click to edit'
+        : state.northStar,
+    resolutions: keptResolutions,
+    retired: keptRetired,
+    logs: keptLogs,
+  };
+}

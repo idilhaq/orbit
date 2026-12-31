@@ -3,8 +3,13 @@ import { X, ArrowRight, ArrowLeft, Check, Mail } from 'lucide-react';
 import { CADENCE_CONFIG, PLANET_PALETTE } from '../engine/orbitEngine';
 import { RESOLUTION_TEMPLATES } from '../data/presets';
 
-export default function CreateResolutionModal({ onClose, onCreate }) {
+export default function CreateResolutionModal({
+  onClose,
+  onCreate,
+  hasDemo = false,
+}) {
   const [step, setStep] = useState(1);
+  const [clearDemoOnCreate, setClearDemoOnCreate] = useState(hasDemo);
 
   const [title, setTitle] = useState('');
   const [color, setColor] = useState(PLANET_PALETTE[0].hex);
@@ -51,6 +56,7 @@ export default function CreateResolutionModal({ onClose, onCreate }) {
           `Forget perfection today. Just do your 2-min Spark ("${spark.trim()}") to keep the orbit alive.`,
         sealedDate: 'Dec 31, 2026',
       },
+      clearDemo: hasDemo && clearDemoOnCreate,
     });
     onClose();
   };
@@ -91,6 +97,25 @@ export default function CreateResolutionModal({ onClose, onCreate }) {
         <div className="p-5 overflow-y-auto space-y-5">
           {step === 1 && (
             <>
+              {hasDemo && (
+                <label className="surface-inset flex items-start gap-2.5 p-3 rounded-md cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={clearDemoOnCreate}
+                    onChange={(e) => setClearDemoOnCreate(e.target.checked)}
+                    className="mt-0.5 accent-[var(--btn-bg)] cursor-pointer"
+                  />
+                  <div className="text-xs leading-snug">
+                    <div className="font-medium text-[var(--ink)]">
+                      Remove sample demo orbits when adding this
+                    </div>
+                    <div className="text-[11px] text-[var(--ink-muted)] mt-0.5">
+                      Clears starter sample data so your observatory starts fresh with your own orbits.
+                    </div>
+                  </div>
+                </label>
+              )}
+
               {/* Quick-fill templates */}
               <div className="space-y-2">
                 <div className="text-xs text-[var(--ink-muted)]">
