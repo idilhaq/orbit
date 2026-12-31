@@ -6,6 +6,8 @@ import {
   Shield,
   Sliders,
   Share2,
+  Flag,
+  Trophy,
 } from 'lucide-react';
 import {
   computeTrajectory,
@@ -311,7 +313,11 @@ export default function HorizonView({ state, onOpenShare }) {
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <div className="mt-0.5 text-[var(--ink-muted)] shrink-0">
-                      {log.type === 'shield' ? (
+                      {log.type === 'complete' ? (
+                        <Trophy className="w-3.5 h-3.5" style={{ color: 'var(--sage)' }} />
+                      ) : log.type === 'milestone' ? (
+                        <Flag className="w-3.5 h-3.5" style={{ color: 'var(--brass)' }} />
+                      ) : log.type === 'shield' ? (
                         <Shield className="w-3.5 h-3.5" style={{ color: 'var(--cobalt)' }} />
                       ) : log.type === 'recalibrate' ? (
                         <Sliders className="w-3.5 h-3.5" />

@@ -107,11 +107,61 @@ export function formatFullDate2027(dayNum) {
   });
 }
 
+export function isMission(res) {
+  return res?.kind === 'mission';
+}
+
+export function getMissionProgress(res) {
+  const list = Array.isArray(res?.milestones) ? res.milestones : [];
+  if (list.length === 0) {
+    return { done: 0, total: 0, pct: clamp(Math.round(res?.altitude ?? 0), 0, 100) };
+  }
+  const done = list.filter((m) => m.done).length;
+  const pct = Math.round((done / list.length) * 100);
+  return { done, total: list.length, pct };
+}
+
+export function dateStringToDayOf2027(isoDate) {
+  if (!isoDate) return null;
+  const parts = isoDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+  const start = Date.UTC(2027, 0, 1);
+  const target = Date.UTC(2027, parts[1] - 1, parts[2]);
+  const diff = Math.floor((target - start) / 86400000) + 1;
+  return clamp(diff, 1, 365);
+}
+
+export function dayOf2027ToDateInput(dayNum) {
+  if (!dayNum) return '';
+  const safeDay = clamp(Math.round(dayNum), 1, 365);
+  const d = new Date(Date.UTC(2027, 0, safeDay));
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `2027-${m}-${day}`;
+}
+
 export function isShielded(res, currentDay) {
   return Boolean(res.shieldUntilDay && currentDay <= res.shieldUntilDay);
 }
 
-export function getOrbitZone(altitude, shielded = false) {
+export function getOrbitZone(altitude, shielded = false, res = null) {
+  if (isMission(res)) {
+    const { done, total, pct } = getMissionProgress(res);
+    if (pct >= 100 && total > 0) {
+      return {
+        key: 'locked',
+        label: 'Ready to Land',
+        tone: 'sage',
+        summary: 'All checkpoints complete — mark this mission achieved!',
+      };
+    }
+    return {
+      key: 'cruising',
+      label: total > 0 ? `${done}/${total} Checkpoints` : 'Mission Active',
+      tone: 'brass',
+      summary: 'Finite mission — progress never decays between sessions.',
+    };
+  }
   if (shielded) {
     return {
       key: 'shielded',
@@ -172,7 +222,8 @@ export function advanceSimulationDays(state, daysToAdd = 1) {
     nextDay += 1;
 
     nextResolutions = nextResolutions.map((res) => {
-      if (isShielded(res, nextDay)) {
+      // Finite missions never lose progress due to gravitational decay
+      if (isMission(res) || isShielded(res, nextDay)) {
         return res;
       }
 
@@ -224,7 +275,10 @@ export function applyThrustBurn(state, resolutionId, tier, note = '') {
     }
   }
 
-  const nextAltitude = clamp(Math.round(res.altitude + boost), 8, 100);
+  const missionMode = isMission(res);
+  const nextAltitude = missionMode
+    ? res.altitude
+    : clamp(Math.round(res.altitude + boost), 8, 100);
   const updatedResolutions = state.resolutions.map((r) =>
     r.id === resolutionId
       ? {

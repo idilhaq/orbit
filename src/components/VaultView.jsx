@@ -5,12 +5,16 @@ import {
   RotateCcw,
   Trash2,
   Pencil,
+  Trophy,
+  Share2,
 } from 'lucide-react';
 import { formatDayOf2027 } from '../engine/orbitEngine';
 
 export default function VaultView({
   state,
   onRestoreRetired,
+  onReopenMission,
+  onShareAchievement,
   onEditActive,
   onDeleteResolution,
   onImportState,
@@ -48,8 +52,142 @@ export default function VaultView({
     e.target.value = '';
   };
 
+  const completedMissions = state.completed || [];
+
   return (
     <div className="space-y-5 sm:space-y-6">
+      {/* Hall of Achievements (Completed Finite Missions) */}
+      <section className="surface-panel rounded-lg p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <div className="text-xs font-mono-tech text-[var(--sage)] flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5" />
+              Hall of Achievements
+            </div>
+            <h2 className="text-2xl font-editorial text-[var(--ink)] mt-0.5">
+              Completed 2027 Missions
+            </h2>
+            <p className="text-xs text-[var(--ink-secondary)] mt-1">
+              Finite goals you landed early — permanently preserved without decay.
+            </p>
+          </div>
+          {completedMissions.length > 0 && onShareAchievement && (
+            <button
+              type="button"
+              onClick={onShareAchievement}
+              className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" /> Share Achievement
+            </button>
+          )}
+        </div>
+
+        {completedMissions.length === 0 ? (
+          <div className="surface-inset rounded-md p-4 text-xs text-[var(--ink-secondary)] leading-relaxed">
+            No completed missions yet. Create a{' '}
+            <strong className="font-medium text-[var(--ink)]">Mission (Goal)</strong> with
+            checkpoints and click{' '}
+            <strong className="font-medium text-[var(--ink)]">Complete Mission</strong> whenever
+            you cross the finish line — even months before Dec 31.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {completedMissions.map((item) => (
+              <article
+                key={item.id}
+                className="rounded-md border p-4 space-y-3 flex flex-col justify-between"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  borderColor: 'var(--sage-border)',
+                }}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0"
+                        style={{
+                          backgroundColor: item.color,
+                          borderRadius: '2px',
+                          transform: 'rotate(45deg)',
+                        }}
+                      />
+                      <span className="text-sm font-medium text-[var(--ink)] truncate">
+                        {item.title}
+                      </span>
+                    </div>
+                    <span
+                      className="text-[11px] font-mono-tech shrink-0"
+                      style={{ color: 'var(--sage)' }}
+                    >
+                      Landed {formatDayOf2027(item.completedDay)}
+                    </span>
+                  </div>
+                  {item.victoryNote && (
+                    <p className="text-sm font-editorial italic text-[var(--ink-secondary)] leading-relaxed">
+                      “{item.victoryNote}”
+                    </p>
+                  )}
+                </div>
+
+                <div
+                  className="pt-2.5 border-t flex items-center justify-between gap-2"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <span className="text-xs font-mono-tech text-[var(--ink-muted)]">
+                    {(item.milestones || []).length > 0
+                      ? `${(item.milestones || []).filter((m) => m.done).length}/${(item.milestones || []).length} checkpoints`
+                      : `${item.totalBurns || 0} sessions`}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    {onDeleteResolution &&
+                      (confirmDeleteId === item.id ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteResolution(item.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="text-xs font-medium underline underline-offset-2 cursor-pointer"
+                            style={{ color: 'var(--alert)' }}
+                          >
+                            Confirm delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="text-xs text-[var(--ink-muted)] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(item.id)}
+                          className="inline-flex items-center gap-1 text-xs text-[var(--ink-muted)] hover:text-[var(--alert)] transition cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
+                        </button>
+                      ))}
+                    {onReopenMission && (
+                      <button
+                        type="button"
+                        onClick={() => onReopenMission(item.id)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink)] hover:underline underline-offset-2 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Reopen
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* Sealed Time Capsules */}
       <section className="surface-panel rounded-lg p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">

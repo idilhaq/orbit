@@ -1,6 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { X, Check, Trash2, Sliders, Mail, Sparkles } from 'lucide-react';
-import { CADENCE_CONFIG, PLANET_PALETTE } from '../engine/orbitEngine';
+import { X, Check, Trash2, Sliders, Mail, Sparkles, Plus, Flag } from 'lucide-react';
+import {
+  CADENCE_CONFIG,
+  PLANET_PALETTE,
+  createClientId,
+  dateStringToDayOf2027,
+  dayOf2027ToDateInput,
+  getMissionProgress,
+  isMission,
+} from '../engine/orbitEngine';
 
 export default function EditResolutionModal({
   resolution,
@@ -15,6 +23,8 @@ export default function EditResolutionModal({
   const [title, setTitle] = useState('');
   const [color, setColor] = useState(PLANET_PALETTE[0].hex);
   const [cadence, setCadence] = useState('daily');
+  const [targetDate, setTargetDate] = useState('');
+  const [milestones, setMilestones] = useState([]);
   const [anchorCue, setAnchorCue] = useState('');
   const [spark, setSpark] = useState('');
   const [cruise, setCruise] = useState('');
@@ -27,6 +37,12 @@ export default function EditResolutionModal({
     setTitle(resolution.title || '');
     setColor(resolution.color || PLANET_PALETTE[0].hex);
     setCadence(resolution.cadence || 'daily');
+    setTargetDate(dayOf2027ToDateInput(resolution.targetDay));
+    setMilestones(
+      Array.isArray(resolution.milestones)
+        ? resolution.milestones.map((m) => ({ ...m }))
+        : []
+    );
     setAnchorCue(resolution.anchorCue || '');
     setSpark(resolution.tiers?.spark || '');
     setCruise(resolution.tiers?.cruise || '');
@@ -38,22 +54,38 @@ export default function EditResolutionModal({
 
   if (!resolution) return null;
 
-  const canSave =
-    title.trim().length >= 2 &&
-    spark.trim().length >= 2 &&
-    cruise.trim().length >= 2;
+  const missionMode = isMission(resolution);
+  const validMilestones = milestones.filter((m) => m.title.trim().length > 0);
+  const canSave = missionMode
+    ? title.trim().length >= 2 && validMilestones.length >= 1
+    : title.trim().length >= 2 &&
+      spark.trim().length >= 2 &&
+      cruise.trim().length >= 2;
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!canSave) return;
+
+    const cleanedMilestones = validMilestones.map((m) => ({
+      ...m,
+      title: m.title.trim(),
+    }));
+
+    const nextProgress = missionMode
+      ? getMissionProgress({ ...resolution, milestones: cleanedMilestones }).pct
+      : resolution.altitude;
+
     onSave(resolution.id, {
       title: title.trim(),
       color,
       cadence,
+      targetDay: missionMode ? dateStringToDayOf2027(targetDate) : null,
+      milestones: missionMode ? cleanedMilestones : resolution.milestones || [],
+      altitude: nextProgress,
       anchorCue: anchorCue.trim(),
       tiers: {
-        spark: spark.trim(),
-        cruise: cruise.trim(),
+        spark: spark.trim() || resolution.tiers?.spark || '',
+        cruise: cruise.trim() || resolution.tiers?.cruise || '',
         full: full.trim() || `${cruise.trim()} (extra stretch)`,
       },
       timeCapsule: {
@@ -67,7 +99,11 @@ export default function EditResolutionModal({
 
   const tabs = [
     { id: 'basics', label: 'Basics', icon: Sliders },
-    { id: 'gears', label: '3 Gears', icon: Sparkles },
+    {
+      id: 'gears',
+      label: missionMode ? 'Checkpoints' : '3 Gears',
+      icon: missionMode ? Flag : Sparkles,
+    },
     { id: 'capsule', label: 'Time Capsule', icon: Mail },
   ];
 
@@ -90,15 +126,21 @@ export default function EditResolutionModal({
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className="h-2.5 w-2.5 rounded-full shrink-0"
-              style={{ backgroundColor: color }}
+              className="h-2.5 w-2.5 shrink-0"
+              style={{
+                backgroundColor: color,
+                borderRadius: missionMode ? '2px' : '9999px',
+                transform: missionMode ? 'rotate(45deg)' : 'none',
+              }}
             />
             <div className="min-w-0">
               <h3 className="text-lg font-editorial text-[var(--ink)] truncate">
-                Manage Orbit
+                {missionMode ? 'Manage Mission' : 'Manage Orbit'}
               </h3>
               <p className="text-xs text-[var(--ink-secondary)] truncate">
-                Update details, gears, cadence, or your sealed capsule.
+                {missionMode
+                  ? 'Update title, target date, checkpoints, or your capsule.'
+                  : 'Update details, gears, cadence, or your sealed capsule.'}
               </p>
             </div>
           </div>
@@ -147,12 +189,12 @@ export default function EditResolutionModal({
             <>
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-[var(--ink)] block">
-                  Resolution name *
+                  {missionMode ? 'Mission title *' : 'Resolution name *'}
                 </label>
                 <input
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Resolution title"
+                  placeholder="Title"
                   className="field-input w-full px-3 py-2 rounded-md text-sm"
                 />
               </div>
@@ -184,41 +226,57 @@ export default function EditResolutionModal({
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="text-xs font-medium text-[var(--ink)] block">
-                  Natural cadence
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {Object.entries(CADENCE_CONFIG).map(([key, cfg]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setCadence(key)}
-                      className="p-3 rounded-md border text-left transition cursor-pointer"
-                      style={
-                        cadence === key
-                          ? {
-                              backgroundColor: 'var(--bg-subtle)',
-                              borderColor: 'var(--ink)',
-                            }
-                          : {
-                              backgroundColor: 'var(--bg-surface)',
-                              borderColor: 'var(--border)',
-                            }
-                      }
-                    >
-                      <div className="text-xs font-medium text-[var(--ink)]">{cfg.label}</div>
-                      <div className="text-[11px] text-[var(--ink-muted)] mt-1 leading-snug">
-                        {cfg.description}
-                      </div>
-                    </button>
-                  ))}
+              {missionMode ? (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[var(--ink)] block">
+                    Target date in 2027 (optional)
+                  </label>
+                  <input
+                    type="date"
+                    min="2027-01-01"
+                    max="2027-12-31"
+                    value={targetDate}
+                    onChange={(e) => setTargetDate(e.target.value)}
+                    className="field-input w-full px-3 py-2 rounded-md text-sm"
+                  />
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-2">
+                  <label className="text-xs font-medium text-[var(--ink)] block">
+                    Natural cadence
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {Object.entries(CADENCE_CONFIG).map(([key, cfg]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setCadence(key)}
+                        className="p-3 rounded-md border text-left transition cursor-pointer"
+                        style={
+                          cadence === key
+                            ? {
+                                backgroundColor: 'var(--bg-subtle)',
+                                borderColor: 'var(--ink)',
+                              }
+                            : {
+                                backgroundColor: 'var(--bg-surface)',
+                                borderColor: 'var(--border)',
+                              }
+                        }
+                      >
+                        <div className="text-xs font-medium text-[var(--ink)]">{cfg.label}</div>
+                        <div className="text-[11px] text-[var(--ink-muted)] mt-1 leading-snug">
+                          {cfg.description}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-[var(--ink)] block">
-                  Anchor cue
+                  {missionMode ? 'Work rhythm cue' : 'Anchor cue'}
                 </label>
                 <input
                   value={anchorCue}
@@ -230,57 +288,118 @@ export default function EditResolutionModal({
             </>
           )}
 
-          {tab === 'gears' && (
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[var(--ink)] block">
-                  1. Spark — 2-minute minimum *
-                </label>
-                <input
-                  value={spark}
-                  onChange={(e) => setSpark(e.target.value)}
-                  placeholder="Your low-energy fallback"
-                  className="field-input w-full px-3 py-2 rounded-md text-sm"
-                />
+          {tab === 'gears' &&
+            (missionMode ? (
+              <div className="space-y-3">
+                <p className="text-xs text-[var(--ink-secondary)]">
+                  Add, edit, or remove checkpoints. Progress updates automatically.
+                </p>
+                <div className="space-y-2">
+                  {milestones.map((ms, idx) => (
+                    <div key={ms.id || idx} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(ms.done)}
+                        onChange={(e) =>
+                          setMilestones((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, done: e.target.checked } : item
+                            )
+                          )
+                        }
+                        className="accent-[var(--btn-bg)] cursor-pointer shrink-0"
+                      />
+                      <input
+                        value={ms.title}
+                        onChange={(e) =>
+                          setMilestones((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, title: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="Checkpoint description"
+                        className="field-input flex-1 px-3 py-2 rounded-md text-sm"
+                      />
+                      {milestones.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMilestones((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="btn-ghost p-2 rounded-md text-[var(--ink-muted)] hover:text-[var(--alert)] cursor-pointer"
+                          aria-label="Remove checkpoint"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMilestones((prev) => [
+                        ...prev,
+                        { id: createClientId(), title: '', done: false, completedDay: null },
+                      ])
+                    }
+                    className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add Checkpoint
+                  </button>
+                </div>
               </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[var(--ink)] block">
+                    1. Spark — 2-minute minimum *
+                  </label>
+                  <input
+                    value={spark}
+                    onChange={(e) => setSpark(e.target.value)}
+                    placeholder="Your low-energy fallback"
+                    className="field-input w-full px-3 py-2 rounded-md text-sm"
+                  />
+                </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[var(--ink)] block">
-                  2. Cruise — standard session *
-                </label>
-                <input
-                  value={cruise}
-                  onChange={(e) => setCruise(e.target.value)}
-                  placeholder="Your steady session"
-                  className="field-input w-full px-3 py-2 rounded-md text-sm"
-                />
-              </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[var(--ink)] block">
+                    2. Cruise — standard session *
+                  </label>
+                  <input
+                    value={cruise}
+                    onChange={(e) => setCruise(e.target.value)}
+                    placeholder="Your steady session"
+                    className="field-input w-full px-3 py-2 rounded-md text-sm"
+                  />
+                </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[var(--ink)] block">
-                  3. Full Burn — high-energy stretch
-                </label>
-                <input
-                  value={full}
-                  onChange={(e) => setFull(e.target.value)}
-                  placeholder="Your peak stretch"
-                  className="field-input w-full px-3 py-2 rounded-md text-sm"
-                />
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[var(--ink)] block">
+                    3. Full Burn — high-energy stretch
+                  </label>
+                  <input
+                    value={full}
+                    onChange={(e) => setFull(e.target.value)}
+                    placeholder="Your peak stretch"
+                    className="field-input w-full px-3 py-2 rounded-md text-sm"
+                  />
+                </div>
               </div>
-            </div>
-          )}
+            ))}
 
           {tab === 'capsule' && (
             <div className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-[var(--ink)] block">
-                  Why this orbit matters
+                  Why this matters
                 </label>
                 <textarea
                   rows={3}
                   value={why}
                   onChange={(e) => setWhy(e.target.value)}
-                  placeholder="Why you chose this resolution for 2027..."
+                  placeholder="Why you chose this for 2027..."
                   className="field-input w-full px-3 py-2 rounded-md text-sm"
                 />
               </div>
@@ -293,7 +412,7 @@ export default function EditResolutionModal({
                   rows={3}
                   value={rescueNote}
                   onChange={(e) => setRescueNote(e.target.value)}
-                  placeholder="A compassionate nudge to read if this orbit drifts..."
+                  placeholder="A compassionate nudge to read if you feel stuck..."
                   className="field-input w-full px-3 py-2 rounded-md text-sm"
                 />
               </div>
@@ -301,7 +420,7 @@ export default function EditResolutionModal({
               {onOpenTriage && (
                 <div className="surface-inset rounded-md p-3.5 flex items-center justify-between gap-3">
                   <span className="text-xs text-[var(--ink-secondary)]">
-                    Need to pause decay or retire this orbit with honor?
+                    Need to pause decay or retire this with honor?
                   </span>
                   <button
                     type="button"
@@ -311,7 +430,7 @@ export default function EditResolutionModal({
                     }}
                     className="btn-ghost px-2.5 py-1.5 rounded-md text-xs font-medium shrink-0 cursor-pointer"
                   >
-                    Open Shield &amp; Retire
+                    Open Triage
                   </button>
                 </div>
               )}
@@ -333,7 +452,7 @@ export default function EditResolutionModal({
                 style={{ color: 'var(--alert)' }}
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Delete Orbit
+                Delete {missionMode ? 'Mission' : 'Orbit'}
               </button>
             ) : (
               <div className="inline-flex items-center gap-1.5">

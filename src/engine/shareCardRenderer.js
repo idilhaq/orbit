@@ -1,8 +1,10 @@
 import {
   computeTrajectory,
   formatDayOf2027,
+  getMissionProgress,
   getOrbitZone,
   getResolutionStats,
+  isMission,
   isShielded,
 } from './orbitEngine.js';
 import { DEFAULT_THEME_STYLE, getCanvasPalette } from '../data/themes.js';
@@ -63,9 +65,22 @@ export function detectMilestones(state) {
   const traj = computeTrajectory(state, 0);
   const items = [];
 
+  // 0. Achieved / Completed Missions first!
+  (state.completed || []).forEach((m) => {
+    items.push({
+      id: `completed-${m.id}`,
+      kicker: 'MISSION ACCOMPLISHED',
+      metric: '100%',
+      headline: m.title,
+      subline:
+        m.victoryNote ||
+        `Completed on ${formatDayOf2027(m.completedDay || state.currentDay)}, 2027.`,
+    });
+  });
+
   // 1. Highest locked-in resolution
   const locked = [...state.resolutions]
-    .filter((r) => !isShielded(r, state.currentDay))
+    .filter((r) => !isMission(r) && !isShielded(r, state.currentDay))
     .sort((a, b) => b.altitude - a.altitude)[0];
 
   if (locked && locked.altitude >= 78) {
@@ -1051,14 +1066,24 @@ function drawOrbitRows(ctx, x, y, width, resolutions, currentDay, pal, rowH = 54
   ctx.save();
   resolutions.forEach((res, idx) => {
     const ry = y + idx * rowH;
-    const shielded = isShielded(res, currentDay);
-    const alt = Math.round(res.altitude);
+    const missionMode = isMission(res);
+    const missionProg = missionMode ? getMissionProgress(res) : null;
+    const shielded = !missionMode && isShielded(res, currentDay);
+    const alt = missionMode ? missionProg.pct : Math.round(res.altitude);
 
-    // Pigment dot
+    // Pigment dot (circle for Orbit, diamond for Mission)
     ctx.fillStyle = res.color;
-    ctx.beginPath();
-    ctx.arc(x + 6, ry + 14, 5.5, 0, Math.PI * 2);
-    ctx.fill();
+    if (missionMode) {
+      ctx.save();
+      ctx.translate(x + 6, ry + 14);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillRect(-4.5, -4.5, 9, 9);
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(x + 6, ry + 14, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Title
     ctx.font = '500 20px "IBM Plex Sans", sans-serif';
@@ -1074,20 +1099,30 @@ function drawOrbitRows(ctx, x, y, width, resolutions, currentDay, pal, rowH = 54
 
     // Right readout
     ctx.font = '500 18px "IBM Plex Mono", monospace';
-    ctx.fillStyle = shielded
-      ? pal.cobalt
-      : alt < 50
-        ? pal.alert
-        : pal.inkSecondary;
+    ctx.fillStyle = missionMode
+      ? pal.sage
+      : shielded
+        ? pal.cobalt
+        : alt < 50
+          ? pal.alert
+          : pal.inkSecondary;
     ctx.textAlign = 'right';
-    ctx.fillText(shielded ? 'SHIELDED' : `${alt}%`, x + width, ry + 14);
+    ctx.fillText(
+      missionMode && missionProg.total > 0
+        ? `${missionProg.done}/${missionProg.total}`
+        : shielded
+          ? 'SHIELDED'
+          : `${alt}%`,
+      x + width,
+      ry + 14
+    );
 
     // Thin altitude hairline bar
     const barY = ry + 32;
     ctx.fillStyle = pal.subtle;
     ctx.fillRect(x + 22, barY, width - 22, 4);
 
-    ctx.fillStyle = shielded ? pal.cobalt : alt < 50 ? pal.alert : res.color;
+    ctx.fillStyle = shielded ? pal.cobalt : !missionMode && alt < 50 ? pal.alert : res.color;
     ctx.fillRect(x + 22, barY, ((width - 22) * alt) / 100, 4);
   });
   ctx.restore();

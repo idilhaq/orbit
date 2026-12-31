@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { getOrbitZone, isShielded } from '../engine/orbitEngine';
+import { getMissionProgress, getOrbitZone, isMission, isShielded } from '../engine/orbitEngine';
 import { DEFAULT_THEME_STYLE, getCanvasPalette, getThemeMeta } from '../data/themes';
 
 function hexToRgba(hex, alpha) {
@@ -481,19 +481,21 @@ export default function OrbitalCanvas({
           animRef.current.angles[res.id] =
             res.orbitAngle ?? (idx / Math.max(1, resolutions.length)) * Math.PI * 2;
         }
-        const targetR = altToRadius(res.altitude);
+        const missionMode = isMission(res);
+        const effectiveAlt = missionMode ? Math.max(12, getMissionProgress(res).pct) : res.altitude;
+        const targetR = altToRadius(effectiveAlt);
         if (animRef.current.radii[res.id] === undefined) {
           animRef.current.radii[res.id] = targetR;
         } else {
           animRef.current.radii[res.id] += (targetR - animRef.current.radii[res.id]) * 0.085;
         }
 
-        const shielded = isShielded(res, currentDay);
+        const shielded = !missionMode && isShielded(res, currentDay);
         const isSelected = res.id === selectedId;
         const isHovered = res.id === hoveredId;
 
         const speedBase = res.orbitSpeed || 0.14;
-        const keplerFactor = 0.68 + (res.altitude / 100) * 0.62;
+        const keplerFactor = 0.68 + (effectiveAlt / 100) * 0.62;
         const angularVel = speedBase * keplerFactor * (isHovered ? 0.18 : 0.85);
         animRef.current.angles[res.id] += angularVel * dt;
 
@@ -505,7 +507,7 @@ export default function OrbitalCanvas({
         nextPositions.push({ id: res.id, x: px, y: py, r: isCompact ? 34 : 26 });
 
         if (isHovered || (!hoveredId && isSelected && !isCompact)) {
-          labelTarget = { res, px, py, shielded };
+          labelTarget = { res, px, py, shielded, missionMode, effectiveAlt };
         }
 
         const planetColor = isMinimal ? pal.ink : res.color;
@@ -539,8 +541,8 @@ export default function OrbitalCanvas({
           ctx.stroke();
         }
 
-        // Drifting tether line
-        if (!shielded && res.altitude < 50) {
+        // Drifting tether line (ongoing habits only — finite missions never drift)
+        if (!missionMode && !shielded && res.altitude < 50) {
           ctx.save();
           ctx.setLineDash([3, 4]);
           ctx.strokeStyle = `rgba(${pal.alertRgb}, 0.46)`;
@@ -599,7 +601,23 @@ export default function OrbitalCanvas({
         const baseR = isCompact ? 7.5 : 8.5;
         const planetRadius = isSelected ? baseR + 1.5 : isHovered ? baseR + 1 : baseR;
 
-        if (isNebula || isPastel) {
+        if (missionMode) {
+          // Finite Mission: crisp rotated diamond vessel marker
+          const dR = planetRadius + 1.5;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = pal.bgMid;
+          ctx.fillRect(-(dR + 2.5), -(dR + 2.5), (dR + 2.5) * 2, (dR + 2.5) * 2);
+
+          ctx.fillStyle = planetColor;
+          ctx.fillRect(-dR, -dR, dR * 2, dR * 2);
+
+          ctx.strokeStyle = `rgba(${pal.inkRgb}, 0.36)`;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(-dR, -dR, dR * 2, dR * 2);
+          ctx.restore();
+        } else if (isNebula || isPastel) {
           // Luminous glow + smooth gradient orb for Original & Cute themes
           const glow = ctx.createRadialGradient(px, py, 1, px, py, planetRadius * 2.5);
           glow.addColorStop(0, hexToRgba(planetColor, isLight ? 0.36 : 0.72));
@@ -645,9 +663,16 @@ export default function OrbitalCanvas({
 
       // Focused tooltip tag
       if (labelTarget) {
-        const { res, px, py, shielded } = labelTarget;
+        const { res, px, py, shielded, missionMode } = labelTarget;
         const title = res.title.length > 24 ? `${res.title.slice(0, 23)}…` : res.title;
-        const pct = shielded ? 'SHIELD' : `${Math.round(res.altitude)}%`;
+        const missionProg = missionMode ? getMissionProgress(res) : null;
+        const pct = missionMode
+          ? missionProg.total > 0
+            ? `${missionProg.done}/${missionProg.total}`
+            : `${missionProg.pct}%`
+          : shielded
+            ? 'SHIELD'
+            : `${Math.round(res.altitude)}%`;
         const tagRadius = isNebula || isPastel ? 999 : isMinimal ? 2 : 4;
 
         ctx.save();
@@ -686,11 +711,13 @@ export default function OrbitalCanvas({
         ctx.fillText(title, tagX + 11, tagY + tagH / 2 + 0.5);
 
         ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
-        ctx.fillStyle = shielded
-          ? pal.cobalt
-          : res.altitude < 50
-            ? pal.alert
-            : pal.inkSecondary;
+        ctx.fillStyle = missionMode
+          ? pal.sage
+          : shielded
+            ? pal.cobalt
+            : res.altitude < 50
+              ? pal.alert
+              : pal.inkSecondary;
         ctx.fillText(pct, tagX + 18 + titleW, tagY + tagH / 2 + 0.5);
         ctx.restore();
       }
@@ -771,8 +798,14 @@ export default function OrbitalCanvas({
   };
 
   const selectedRes = resolutions.find((r) => r.id === selectedId) || resolutions[0] || null;
+  const selectedIsMission = isMission(selectedRes);
+  const selectedProg = selectedIsMission ? getMissionProgress(selectedRes) : null;
   const selectedZone = selectedRes
-    ? getOrbitZone(selectedRes.altitude, isShielded(selectedRes, currentDay))
+    ? getOrbitZone(
+        selectedIsMission ? selectedProg.pct : selectedRes.altitude,
+        !selectedIsMission && isShielded(selectedRes, currentDay),
+        selectedRes
+      )
     : null;
 
   return (
@@ -816,7 +849,9 @@ export default function OrbitalCanvas({
             </span>
             <span className="text-[var(--ink-muted)]">/</span>
             <span className="font-mono-tech text-[var(--ink-secondary)] shrink-0">
-              {Math.round(selectedRes.altitude)}%
+              {selectedIsMission && selectedProg.total > 0
+                ? `${selectedProg.done}/${selectedProg.total}`
+                : `${Math.round(selectedIsMission ? selectedProg.pct : selectedRes.altitude)}%`}
             </span>
           </div>
 

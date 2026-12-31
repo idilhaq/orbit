@@ -18,7 +18,9 @@ import {
   applyThrustBurn,
   clamp,
   createClientId,
+  getMissionProgress,
   getResolutionStats,
+  isMission,
   isShielded,
 } from './engine/orbitEngine';
 import {
@@ -58,6 +60,9 @@ function loadInitialState() {
         return {
           ...parsed,
           resolutions: parsed.resolutions.map((r) => ({ ...r, color: mapColor(r.color) })),
+          completed: Array.isArray(parsed.completed)
+            ? parsed.completed.map((r) => ({ ...r, color: mapColor(r.color) }))
+            : [],
           retired: Array.isArray(parsed.retired)
             ? parsed.retired.map((r) => ({ ...r, color: mapColor(r.color) }))
             : [],
@@ -311,13 +316,17 @@ export default function App() {
   const handleCreateResolution = (payload) => {
     const baseState = payload.clearDemo ? removeDemoData(state) : state;
     const newId = createClientId();
+    const isMissionItem = payload.kind === 'mission';
     const newRes = {
       id: newId,
+      kind: isMissionItem ? 'mission' : 'habit',
       title: payload.title,
       category: 'custom',
       color: payload.color,
       cadence: payload.cadence,
-      altitude: 65,
+      altitude: isMissionItem ? 0 : 65,
+      targetDay: isMissionItem ? payload.targetDay ?? null : null,
+      milestones: isMissionItem ? payload.milestones || [] : [],
       tiers: payload.tiers,
       anchorCue: payload.anchorCue,
       timeCapsule: payload.timeCapsule,
@@ -350,9 +359,173 @@ export default function App() {
     playBurnSound('cruise', state.soundEnabled);
     showToast(
       payload.clearDemo
-        ? `Demo cleared — launched "${payload.title}" into orbit!`
-        : `Launched "${payload.title}" into 2027 orbit!`
+        ? `Demo cleared — launched "${payload.title}"!`
+        : isMissionItem
+          ? `Launched mission "${payload.title}"!`
+          : `Launched "${payload.title}" into 2027 orbit!`
     );
+  };
+
+  const handleToggleMilestone = (resolutionId, milestoneId) => {
+    const res = state.resolutions.find((r) => r.id === resolutionId);
+    if (!res) return;
+
+    let toggledTitle = '';
+    let nowDone = false;
+    const nextMilestones = (res.milestones || []).map((ms) => {
+      if (ms.id !== milestoneId) return ms;
+      nowDone = !ms.done;
+      toggledTitle = ms.title;
+      return {
+        ...ms,
+        done: nowDone,
+        completedDay: nowDone ? state.currentDay : null,
+      };
+    });
+
+    const nextPct = getMissionProgress({ ...res, milestones: nextMilestones }).pct;
+    const updatedRes = {
+      ...res,
+      milestones: nextMilestones,
+      altitude: nextPct,
+      lastBurnDay: nowDone ? state.currentDay : res.lastBurnDay,
+    };
+
+    const newLog = nowDone
+      ? {
+          id: createClientId(),
+          resolutionId,
+          resolutionTitle: res.title,
+          color: res.color,
+          day: state.currentDay,
+          type: 'milestone',
+          note: `Completed checkpoint: ${toggledTitle}`,
+          altitudeAfter: nextPct,
+        }
+      : null;
+
+    setState((prev) => ({
+      ...prev,
+      resolutions: prev.resolutions.map((r) =>
+        r.id === resolutionId ? updatedRes : r
+      ),
+      logs: newLog ? [newLog, ...prev.logs] : prev.logs,
+    }));
+
+    if (nowDone) {
+      playBurnSound(nextPct >= 100 ? 'full' : 'cruise', state.soundEnabled);
+      setBurstEvent({
+        id: Date.now(),
+        resolutionId,
+        color: res.color,
+        tier: nextPct >= 100 ? 'full' : 'cruise',
+      });
+    }
+
+    if (user) {
+      runCloudTask(async () => {
+        await syncResolution(user.id, updatedRes, 'active');
+        if (newLog) await syncLog(user.id, newLog);
+      });
+    }
+  };
+
+  const handleAddMilestone = (resolutionId, title) => {
+    const res = state.resolutions.find((r) => r.id === resolutionId);
+    if (!res) return;
+
+    const nextMilestones = [
+      ...(res.milestones || []),
+      { id: createClientId(), title, done: false, completedDay: null },
+    ];
+    const nextPct = getMissionProgress({ ...res, milestones: nextMilestones }).pct;
+    const updatedRes = { ...res, milestones: nextMilestones, altitude: nextPct };
+
+    setState((prev) => ({
+      ...prev,
+      resolutions: prev.resolutions.map((r) =>
+        r.id === resolutionId ? updatedRes : r
+      ),
+    }));
+    if (user) {
+      runCloudTask(() => syncResolution(user.id, updatedRes, 'active'));
+    }
+    showToast('Checkpoint added.');
+  };
+
+  const handleCompleteMission = (resolutionId, victoryNote) => {
+    const target = state.resolutions.find((r) => r.id === resolutionId);
+    if (!target) return;
+
+    const stats = getResolutionStats(resolutionId, state.logs);
+    const completedItem = {
+      ...target,
+      altitude: 100,
+      completedDay: state.currentDay,
+      victoryNote,
+      totalBurns: stats.totalBurns,
+    };
+
+    const completeLog = {
+      id: createClientId(),
+      resolutionId: target.id,
+      resolutionTitle: target.title,
+      color: target.color,
+      day: state.currentDay,
+      type: 'complete',
+      note: victoryNote,
+      altitudeAfter: 100,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      resolutions: prev.resolutions.filter((r) => r.id !== resolutionId),
+      completed: [completedItem, ...(prev.completed || [])],
+      logs: [completeLog, ...prev.logs],
+    }));
+
+    if (selectedId === resolutionId) {
+      const remaining = state.resolutions.filter((r) => r.id !== resolutionId);
+      setSelectedId(remaining[0]?.id || null);
+    }
+
+    playBurnSound('full', state.soundEnabled);
+    if (user) {
+      runCloudTask(async () => {
+        await syncResolution(user.id, completedItem, 'completed');
+        await syncLog(user.id, completeLog);
+      });
+    }
+
+    showToast(`Mission achieved: "${target.title}"!`, {
+      label: 'Share achievement',
+      onClick: () => openShareStudio('milestone', null),
+    });
+  };
+
+  const handleReopenMission = (completedId) => {
+    const item = (state.completed || []).find((r) => r.id === completedId);
+    if (!item) return;
+
+    const reopened = {
+      ...item,
+      altitude: getMissionProgress(item).pct,
+    };
+    delete reopened.completedDay;
+    delete reopened.victoryNote;
+    delete reopened.totalBurns;
+
+    setState((prev) => ({
+      ...prev,
+      completed: (prev.completed || []).filter((r) => r.id !== completedId),
+      resolutions: [...prev.resolutions, reopened],
+    }));
+    if (user) {
+      runCloudTask(() => syncResolution(user.id, reopened, 'active'));
+    }
+    setSelectedId(reopened.id);
+    setActiveView('observatory');
+    showToast(`Reopened mission "${reopened.title}".`);
   };
 
   const handleUpdateResolution = (resolutionId, updates) => {
@@ -384,12 +557,15 @@ export default function App() {
 
   const handleDeleteResolution = (resolutionId) => {
     const activeTarget = state.resolutions.find((r) => r.id === resolutionId);
+    const completedTarget = (state.completed || []).find((r) => r.id === resolutionId);
     const retiredTarget = state.retired.find((r) => r.id === resolutionId);
-    const title = activeTarget?.title || retiredTarget?.title || 'Orbit';
+    const title =
+      activeTarget?.title || completedTarget?.title || retiredTarget?.title || 'Orbit';
 
     setState((prev) => ({
       ...prev,
       resolutions: prev.resolutions.filter((r) => r.id !== resolutionId),
+      completed: (prev.completed || []).filter((r) => r.id !== resolutionId),
       retired: prev.retired.filter((r) => r.id !== resolutionId),
     }));
     if (selectedId === resolutionId) {
@@ -671,7 +847,7 @@ export default function App() {
   const rescueTarget = state.resolutions.find((r) => r.id === rescueTargetId) || null;
   const editTarget = state.resolutions.find((r) => r.id === editTargetId) || null;
   const driftingCount = state.resolutions.filter(
-    (r) => !isShielded(r, state.currentDay) && r.altitude < 50
+    (r) => !isMission(r) && !isShielded(r, state.currentDay) && r.altitude < 50
   ).length;
 
   return (
@@ -763,6 +939,9 @@ export default function App() {
                 energyLevel={state.energyLevel}
                 logs={state.logs}
                 onBurn={handleBurn}
+                onToggleMilestone={handleToggleMilestone}
+                onAddMilestone={handleAddMilestone}
+                onCompleteMission={handleCompleteMission}
                 onOpenRescue={(id) => {
                   setRescueTargetId(id);
                   playCapsuleSound(state.soundEnabled);
@@ -787,6 +966,8 @@ export default function App() {
           <VaultView
             state={state}
             onRestoreRetired={handleRestoreRetired}
+            onReopenMission={handleReopenMission}
+            onShareAchievement={() => openShareStudio('milestone', null)}
             onEditActive={(id) => setEditTargetId(id)}
             onDeleteResolution={handleDeleteResolution}
             onImportState={(imported) => {

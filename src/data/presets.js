@@ -2,6 +2,89 @@
 // immediately experiences locked orbits, cruising, drift rescue, and shields)
 // plus templates for forging new resolutions.
 
+export const MISSION_TEMPLATES = [
+  {
+    name: 'Launch a Product',
+    title: 'Ship & Launch My v1 Product',
+    color: '#B87D32',
+    targetDay: 151, // May 31, 2027
+    milestones: [
+      'Define core problem & minimal v1 scope',
+      'Build working prototype end-to-end',
+      'Test with 5 real early users & fix friction',
+      'Publish live & share launch story publicly',
+    ],
+    tiers: {
+      spark: 'Spend 5 min knocking out 1 tiny task on the next checkpoint',
+      cruise: '45 min focused build session on the current milestone',
+      full: 'Complete and ship a full checkpoint',
+    },
+    anchorCue: 'After dinner on Tue / Thu / Sun',
+    why: 'I want to cross the finish line on something real instead of keeping ideas stuck in drafts.',
+    rescueNote: 'Lower the scope, not the finish line. Pick the smallest piece of the next checkpoint and move it forward 1%.',
+  },
+  {
+    name: 'Run a Race',
+    title: 'Finish a Half-Marathon',
+    color: '#2E8B7D',
+    targetDay: 135, // May 15, 2027
+    milestones: [
+      'Register for a spring race & lock the date',
+      'Run 10 km continuously at an easy pace',
+      'Complete a 16 km long training run',
+      'Cross the 21.1 km finish line',
+    ],
+    tiers: {
+      spark: '10-min easy shakeout jog or mobility warm-up',
+      cruise: 'Scheduled training run',
+      full: 'Long weekend mileage milestone run',
+    },
+    anchorCue: 'Saturday mornings before checking messages',
+    why: 'Training toward a concrete race date gives my mornings energy and proves what steady preparation can do.',
+    rescueNote: 'A slow mile still builds your aerobic base. Lace up, go easy, and let consistency carry you to race day.',
+  },
+  {
+    name: 'Pass an Exam',
+    title: 'Earn My Certification',
+    color: '#5E669A',
+    targetDay: 105, // Apr 15, 2027
+    milestones: [
+      'Book exam date & assemble study syllabus',
+      'Finish core domain notes & flashcards',
+      'Score 80%+ on two full practice exams',
+      'Sit and pass the official exam',
+    ],
+    tiers: {
+      spark: 'Review 10 flashcards or 1 practice question',
+      cruise: '30-min focused domain study block',
+      full: 'Complete a full timed practice test',
+    },
+    anchorCue: 'Right after morning coffee on weekdays',
+    why: 'Passing this opens new career leverage and locks in fundamentals I have meant to master for years.',
+    rescueNote: 'Do not stare at the whole syllabus. Open one topic for 5 minutes and answer 3 questions.',
+  },
+  {
+    name: 'Plan a Trip',
+    title: 'Take My Dream Trip to Japan',
+    color: '#3C7294',
+    targetDay: 288, // Oct 15, 2027
+    milestones: [
+      'Set travel budget & open dedicated savings pot',
+      'Book round-trip flights & request time off',
+      'Reserve stays & draft loose neighborhood itinerary',
+      'Board the flight & savor the trip',
+    ],
+    tiers: {
+      spark: 'Spend 5 min bookmarking 1 spot or moving savings',
+      cruise: '30-min trip planning & booking session',
+      full: 'Lock in a major booking (flights or stays)',
+    },
+    anchorCue: 'Sunday afternoon with a cup of tea',
+    why: 'Experiences we actually put on the calendar become lifelong memories instead of someday wishes.',
+    rescueNote: 'Every big trip starts with one small booking. Do one tiny planning step today.',
+  },
+];
+
 export const RESOLUTION_TEMPLATES = [
   {
     name: 'Move Consistently',
@@ -109,15 +192,23 @@ export function createDemoState() {
     },
     {
       id: 'res-ship',
-      title: 'Build & Ship Side Projects',
+      kind: 'mission',
+      title: 'Ship My First 2027 Project',
       category: 'craft',
       color: '#B87D32',
       cadence: '3x_week',
-      altitude: 66,
+      altitude: 50,
+      targetDay: 120, // Apr 30, 2027
+      milestones: [
+        { id: 'ms-1', title: 'Sketch core screens & scope v1', done: true, completedDay: 7 },
+        { id: 'ms-2', title: 'Build working prototype & share with 2 friends', done: true, completedDay: 11 },
+        { id: 'ms-3', title: 'Polish UX & fix top feedback items', done: false, completedDay: null },
+        { id: 'ms-4', title: 'Launch publicly & celebrate v1', done: false, completedDay: null },
+      ],
       tiers: {
         spark: 'Open the project & commit 1 tiny improvement',
         cruise: '45 min focused build session (phone in other room)',
-        full: 'Deploy a live update or share a demo publicly',
+        full: 'Finish a milestone checkpoint or publish an update',
       },
       anchorCue: 'After dinner on Tue / Thu / Sun',
       timeCapsule: {
@@ -298,6 +389,7 @@ export function createDemoState() {
     ambientMood: 'observatory',
     ambientVolume: 0.55,
     resolutions,
+    completed: [],
     retired: [],
     logs,
   };
@@ -315,6 +407,7 @@ export function createFreshState() {
     ambientMood: 'observatory',
     ambientVolume: 0.55,
     resolutions: [],
+    completed: [],
     retired: [],
     logs: [],
   };
@@ -324,6 +417,7 @@ const DEMO_SAMPLE_IDS = new Set(['res-move', 'res-ship', 'res-read', 'res-sleep'
 const DEMO_SAMPLE_TITLES = new Set([
   'Move Every Morning',
   'Build & Ship Side Projects',
+  'Ship My First 2027 Project',
   'Read 20 Books in 2027',
   'Lights Out by 11 PM',
 ]);
@@ -342,6 +436,7 @@ export function hasDemoData(state) {
   return Boolean(
     state.isDemo ||
       (state.resolutions || []).some(isDemoResolution) ||
+      (state.completed || []).some(isDemoResolution) ||
       (state.retired || []).some(isDemoResolution)
   );
 }
@@ -355,17 +450,22 @@ export function removeDemoData(state) {
   (state.resolutions || []).forEach((r) => {
     if (isDemoResolution(r)) demoIds.add(r.id);
   });
+  (state.completed || []).forEach((r) => {
+    if (isDemoResolution(r)) demoIds.add(r.id);
+  });
   (state.retired || []).forEach((r) => {
     if (isDemoResolution(r)) demoIds.add(r.id);
   });
 
   const keptResolutions = (state.resolutions || []).filter((r) => !demoIds.has(r.id));
+  const keptCompleted = (state.completed || []).filter((r) => !demoIds.has(r.id));
   const keptRetired = (state.retired || []).filter((r) => !demoIds.has(r.id));
   const keptLogs = (state.logs || []).filter(
     (l) => !demoIds.has(l.resolutionId) && !String(l.id || '').startsWith('seed-')
   );
 
-  const hasCustomData = keptResolutions.length > 0 || keptRetired.length > 0;
+  const hasCustomData =
+    keptResolutions.length > 0 || keptCompleted.length > 0 || keptRetired.length > 0;
 
   return {
     ...state,
@@ -376,6 +476,7 @@ export function removeDemoData(state) {
         ? 'My 2027 North Star — click to edit'
         : state.northStar,
     resolutions: keptResolutions,
+    completed: keptCompleted,
     retired: keptRetired,
     logs: keptLogs,
   };

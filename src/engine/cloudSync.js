@@ -39,6 +39,7 @@ export function normalizeStateUuids(state) {
   };
 
   const resolutions = (state.resolutions || []).map(mapRes);
+  const completed = (state.completed || []).map(mapRes);
   const retired = (state.retired || []).map(mapRes);
 
   const logs = (state.logs || []).map((l) => ({
@@ -51,6 +52,7 @@ export function normalizeStateUuids(state) {
   return {
     ...state,
     resolutions,
+    completed,
     retired,
     logs,
   };
@@ -81,11 +83,14 @@ function resolutionToRow(userId, res, status = 'active') {
   return {
     id: res.id,
     user_id: userId,
+    kind: res.kind === 'mission' ? 'mission' : 'habit',
     title: res.title,
     category: res.category || 'custom',
     color: res.color || '#2E8B7D',
     cadence: ['daily', '3x_week', 'weekly'].includes(res.cadence) ? res.cadence : 'daily',
     altitude: Math.min(100, Math.max(0, Number(res.altitude ?? 65))),
+    target_day: res.targetDay ?? null,
+    milestones: Array.isArray(res.milestones) ? res.milestones : [],
     tier_spark: res.tiers?.spark || '',
     tier_cruise: res.tiers?.cruise || '',
     tier_full: res.tiers?.full || '',
@@ -100,6 +105,8 @@ function resolutionToRow(userId, res, status = 'active') {
     orbit_speed: typeof res.orbitSpeed === 'number' ? res.orbitSpeed : 0.16,
     created_day: Math.min(365, Math.max(1, Math.round(res.createdDay || 1))),
     status,
+    completed_day: status === 'completed' ? res.completedDay ?? null : null,
+    victory_note: status === 'completed' ? res.victoryNote ?? null : null,
     retired_day: status === 'retired' ? res.retiredDay ?? null : null,
     lesson_learned: status === 'retired' ? res.lessonLearned ?? null : null,
   };
@@ -108,11 +115,14 @@ function resolutionToRow(userId, res, status = 'active') {
 function rowToResolution(row) {
   const base = {
     id: row.id,
+    kind: row.kind === 'mission' ? 'mission' : 'habit',
     title: row.title,
     category: row.category,
     color: LEGACY_COLOR_MAP[row.color] || row.color,
     cadence: row.cadence,
     altitude: Number(row.altitude),
+    targetDay: row.target_day ?? null,
+    milestones: Array.isArray(row.milestones) ? row.milestones : [],
     tiers: {
       spark: row.tier_spark,
       cruise: row.tier_cruise,
@@ -132,6 +142,13 @@ function rowToResolution(row) {
     createdDay: row.created_day,
   };
 
+  if (row.status === 'completed') {
+    return {
+      ...base,
+      completedDay: row.completed_day,
+      victoryNote: row.victory_note,
+    };
+  }
   if (row.status === 'retired') {
     return {
       ...base,
@@ -214,6 +231,18 @@ export async function fetchCloudState(userId) {
     .filter((r) => r.status === 'active')
     .map(rowToResolution);
 
+  const completed = allRows
+    .filter((r) => r.status === 'completed')
+    .map((r) => {
+      const parsed = rowToResolution(r);
+      const totalBurns = logs.filter(
+        (l) =>
+          l.resolutionId === r.id &&
+          (l.type === 'spark' || l.type === 'cruise' || l.type === 'full')
+      ).length;
+      return { ...parsed, totalBurns };
+    });
+
   const retired = allRows
     .filter((r) => r.status === 'retired')
     .map((r) => {
@@ -239,6 +268,7 @@ export async function fetchCloudState(userId) {
       ambientMood: profile.ambient_mood,
       ambientVolume: Number(profile.ambient_volume),
       resolutions,
+      completed,
       retired,
       logs,
     },
@@ -273,9 +303,10 @@ export async function pushFullStateToCloud(userId, rawState) {
     .eq('user_id', userId);
   if (delResErr) throw delResErr;
 
-  // 3. Insert active + retired resolutions
+  // 3. Insert active + completed + retired resolutions
   const resRows = [
     ...normalized.resolutions.map((r) => resolutionToRow(userId, r, 'active')),
+    ...(normalized.completed || []).map((r) => resolutionToRow(userId, r, 'completed')),
     ...normalized.retired.map((r) => resolutionToRow(userId, r, 'retired')),
   ];
 
